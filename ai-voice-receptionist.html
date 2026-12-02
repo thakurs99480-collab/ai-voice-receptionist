@@ -1,0 +1,1475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1565D8">
+<title>AI Voice Receptionist</title>
+<style>
+:root{
+  --ink:#0A2540; --ink-2:#4A5F7A; --blue:#1565D8; --blue-deep:#0B3C91;
+  --sky:#E6F0FD; --mist:#F3F7FD; --line:#D3E2F6; --danger:#B3261E;
+  --tabs-h:60px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{
+  font:16px/1.5 "Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari",system-ui,-apple-system,sans-serif;
+  color:var(--ink);background:var(--sky);overscroll-behavior:none;
+}
+html[lang=hi] body{line-height:1.65}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid rgba(21,101,216,.4);outline-offset:2px}
+
+#app{height:100vh;height:100dvh;max-width:560px;margin:0 auto;background:#fff;display:flex;flex-direction:column;position:relative;overflow:hidden}
+@media (min-width:600px){#app{box-shadow:0 0 0 1px var(--line)}}
+
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:#fff}
+.brand-wrap{display:flex;align-items:center;gap:10px;min-width:0}
+.mono{width:36px;height:36px;border-radius:10px;background:var(--blue-deep);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px;flex:none}
+.brand{min-width:0}
+.brand b{display:block;font-size:16.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{display:block;font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg{display:inline-flex;background:var(--sky);border-radius:10px;padding:3px;flex:none}
+.seg button{border:0;background:transparent;font-size:13.5px;font-weight:600;color:var(--blue-deep);padding:5px 12px;border-radius:8px;min-height:34px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 2px rgba(10,37,64,.2)}
+
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;display:none;flex-direction:column;min-height:0}
+.view.active{display:flex}
+
+/* buttons */
+.btn{border:1px solid var(--line);background:#fff;color:var(--blue-deep);font-weight:600;font-size:15px;border-radius:10px;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.danger{color:var(--danger)}
+.btn.sm{min-height:38px;padding:0 12px;font-size:13.5px}
+.btn.lg{min-height:52px;font-size:16.5px;padding:0 22px}
+.btn:disabled{opacity:.5}
+.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn .i{width:19px;height:19px}
+.icon-btn{width:42px;height:42px;border-radius:10px;border:0;background:transparent;color:var(--blue-deep);display:grid;place-items:center;cursor:pointer}
+.icon-btn:active{background:var(--sky)}
+
+/* orb: the one expressive element */
+.orb{--s:56px;width:var(--s);height:var(--s);border-radius:50%;flex:none;position:relative;display:grid;place-items:center;
+  background:radial-gradient(circle at 32% 26%,#6BAAFF 0%,#1565D8 46%,#0B3C91 100%)}
+.orb.mini{--s:44px}
+.orb.big{--s:156px;box-shadow:0 18px 40px -14px rgba(11,60,145,.55);animation:breathe 5s ease-in-out infinite}
+.orb::before,.orb::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid rgba(21,101,216,.45);opacity:0;pointer-events:none}
+.orb.listening::before{animation:ring 1.8s ease-out infinite}
+.orb.listening::after{animation:ring 1.8s ease-out .9s infinite}
+.bars{display:flex;align-items:center;justify-content:center;gap:calc(var(--s)*.035);height:calc(var(--s)*.42)}
+.bars i{display:block;width:calc(var(--s)*.05);min-width:3px;height:100%;border-radius:99px;background:#fff;transform:scaleY(var(--b,.4))}
+.bars i:nth-child(1),.bars i:nth-child(5){--b:.3}
+.bars i:nth-child(2),.bars i:nth-child(4){--b:.55}
+.bars i:nth-child(3){--b:.85}
+.orb.speaking .bars i{animation:wave .9s ease-in-out infinite}
+.orb.speaking .bars i:nth-child(2){animation-delay:-.2s}
+.orb.speaking .bars i:nth-child(3){animation-delay:-.4s}
+.orb.speaking .bars i:nth-child(4){animation-delay:-.6s}
+.orb.speaking .bars i:nth-child(5){animation-delay:-.8s}
+@keyframes wave{0%,100%{transform:scaleY(var(--b,.4))}50%{transform:scaleY(1)}}
+@keyframes ring{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.75);opacity:0}}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@keyframes micring{0%{box-shadow:0 0 0 0 rgba(21,101,216,.5)}100%{box-shadow:0 0 0 16px rgba(21,101,216,0)}}
+
+/* talk view */
+.agent{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-bottom:1px solid var(--line)}
+.agent-text{flex:1;min-width:0}
+.agent-text b{display:block;font-size:16px;line-height:1.25}
+.agent-text span{display:block;font-size:13px;color:var(--ink-2)}
+.progress{padding:8px 16px 9px;border-bottom:1px solid var(--line)}
+.segs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.segs i{height:4px;border-radius:2px;background:var(--sky)}
+.segs i.on{background:var(--blue)}
+.segs i.cur{background:#7FB0F2}
+.plabel{font-size:12.5px;color:var(--ink-2);margin-top:5px}
+.transcript{flex:1;min-height:0;overflow-y:auto;background:var(--mist);padding:14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
+.msg{max-width:86%;padding:10px 14px;border-radius:16px;font-size:15.5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-top-left-radius:5px}
+.msg.user{align-self:flex-end;background:var(--blue);color:#fff;border-top-right-radius:5px}
+.msg.interim{opacity:.7;font-style:italic}
+.divider{align-self:center;font-size:12.5px;color:var(--blue-deep);background:var(--sky);padding:3px 12px;border-radius:99px}
+.slip{align-self:stretch;background:#fff;border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:5px 14px 14px 5px;padding:14px 16px}
+.slip h3{margin:0 0 8px;font-size:15.5px}
+.slip dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:0}
+.slip dt{color:var(--ink-2);font-size:14px}
+.slip dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.slip.ok{background:var(--blue-deep);border-color:var(--blue-deep);color:#fff}
+.slip.ok dt{color:rgba(255,255,255,.72)}
+.slip-head{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px}
+.slip-head .i{width:26px;height:26px}
+.slip-big{font-size:32px;font-weight:700;line-height:1.15;margin:10px 0 0;letter-spacing:-.01em}
+.slip-sub{font-size:15px;margin:0 0 12px;opacity:.9}
+.slip-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.slip.ok .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.4);color:#fff;min-height:42px;font-size:14px}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:#fff;max-height:36vh;max-height:36dvh;overflow-y:auto}
+.chips.grid{display:grid;grid-template-columns:repeat(3,1fr)}
+.chip{font-size:14.5px;font-weight:600;color:var(--blue-deep);background:var(--sky);border:1px solid var(--line);border-radius:99px;padding:8px 14px;min-height:42px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.chips.grid .chip{border-radius:10px;padding:8px 4px}
+.chip.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip:disabled{opacity:.4;text-decoration:line-through;cursor:not-allowed}
+.chip.datechip{padding:0 6px 0 12px;gap:8px;cursor:default}
+.chip.datechip input{border:0;background:transparent;font-size:15px;font-weight:600;color:var(--blue-deep);min-height:40px;max-width:150px}
+
+.composer{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-bottom:max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff}
+.composer input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;min-height:48px;font-size:16px;background:#fff}
+.composer input:focus{border-color:var(--blue);outline:none}
+.send{width:48px;height:48px;border-radius:12px;border:1.5px solid var(--line);background:#fff;color:var(--blue);display:grid;place-items:center;cursor:pointer;flex:none}
+.mic{width:56px;height:56px;border-radius:50%;border:0;background:var(--blue);color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.mic .i{width:26px;height:26px}
+.mic.listening{background:var(--blue-deep);animation:micring 1.2s ease-out infinite}
+
+.hero{position:absolute;inset:0;z-index:5;background:#fff;display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px 28px;overflow-y:auto}
+.hero>:first-child{margin-top:auto}
+.hero>:last-child{margin-bottom:auto}
+.hero h1{font-size:27px;line-height:1.2;margin:26px 0 8px;letter-spacing:-.01em}
+.hero p{margin:0 0 22px;color:var(--ink-2);max-width:32ch}
+.hero-actions{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px}
+.note{margin:18px 0 0!important;font-size:13px;color:var(--ink-2);max-width:36ch!important}
+
+/* pages */
+.page-head{padding:14px 16px 6px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.page-head h2{margin:0;font-size:20px;letter-spacing:-.005em}
+.muted{color:var(--ink-2);font-size:13.5px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:4px 16px 10px}
+.tools{display:flex;gap:8px}
+.list{flex:1;min-height:0;overflow-y:auto;background:var(--mist);padding:12px 16px 20px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line)}
+.appt{display:grid;grid-template-columns:58px 1fr;gap:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.appt.cancelled{opacity:.7}
+.appt.cancelled .appt-name{text-decoration:line-through}
+.date-tile{background:var(--sky);color:var(--blue-deep);border-radius:9px;text-align:center;padding:7px 0;align-self:start}
+.date-tile b{display:block;font-size:23px;line-height:1.1}
+.date-tile span{font-size:12.5px}
+.appt-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.appt-name{font-weight:700;font-size:16px}
+.tag{font-size:12px;font-weight:600;color:var(--blue-deep);background:var(--sky);border-radius:6px;padding:1px 8px}
+.tag.red{color:var(--danger);background:#FBE9E7}
+.appt-body div{overflow-wrap:anywhere}
+.appt-body a{color:var(--blue);font-weight:600;text-decoration:none}
+.appt-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.empty{text-align:center;margin:auto;padding:20px;max-width:30ch}
+.empty h3{margin:0 0 6px;font-size:17px}
+.empty p{margin:0 0 16px;color:var(--ink-2)}
+.empty .btn{width:100%;margin-top:8px}
+
+.form{flex:1;min-height:0;overflow-y:auto;padding:0 16px 24px}
+.group{border-top:1px solid var(--line);padding-top:6px;margin-top:14px}
+.group h3{margin:8px 0 2px;font-size:15.5px;color:var(--blue-deep)}
+.field{margin:12px 0}
+.field label,.field .lbl{display:block;font-weight:600;font-size:14.5px;margin-bottom:6px}
+.field input[type=text],.field input[type=tel],.field input[type=time],.field select,.field textarea{width:100%;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;min-height:48px}
+.field textarea{resize:vertical;line-height:1.45}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--blue);outline:none}
+.field.bad input,.field.bad textarea{border-color:var(--danger)}
+.hint{font-size:13px;color:var(--ink-2);margin-top:5px}
+.err{font-size:13px;color:var(--danger);margin-top:5px;font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0;font-weight:600;font-size:14.5px}
+.switch{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:15px;background:#B9CCE6;position:relative;flex:none;cursor:pointer;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch:checked{background:var(--blue)}
+.switch:checked::after{transform:translateX(20px)}
+.voice-row{display:flex;gap:8px}
+.voice-row select{flex:1;min-width:0}
+input[type=range]{width:100%;accent-color:var(--blue);min-height:32px}
+.savebar{display:flex;gap:10px;padding:10px 16px;border-top:1px solid var(--line);background:#fff}
+.savebar .primary{flex:1}
+.notice{background:#EAF2FF;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:12px 0 0}
+
+/* tabs */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:#fff;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{border:0;background:none;font-size:12.5px;font-weight:600;color:var(--ink-2);padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:var(--tabs-h);cursor:pointer}
+.tabs button[aria-current=page]{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
+.kb .tabs{display:none}
+
+#toast{position:absolute;left:50%;bottom:calc(var(--tabs-h) + 16px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90%;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+#toast.show{opacity:1}
+
+.modal{position:absolute;inset:0;background:rgba(10,37,64,.5);z-index:50;display:flex;align-items:flex-end}
+.sheet{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 6px;font-size:18px}
+.sheet p{margin:0 0 18px;color:var(--ink-2)}
+.sheet .row{display:flex;gap:10px}
+.sheet .row .btn{flex:1}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header class="top">
+    <div class="brand-wrap">
+      <div class="mono" id="mono" aria-hidden="true">S</div>
+      <div class="brand"><b id="brandName"></b><span id="brandType"></span></div>
+    </div>
+    <div class="seg" role="group" aria-label="Language">
+      <button type="button" id="langEn" aria-pressed="true">EN</button>
+      <button type="button" id="langHi" aria-pressed="false">हिन्दी</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- RECEPTIONIST -->
+    <section id="view-talk" class="view active" aria-label="Receptionist">
+      <div class="agent">
+        <div class="orb mini" id="miniOrb" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="agent-text"><b id="agentName"></b><span id="agentStatus"></span></div>
+        <button type="button" class="icon-btn" id="btnMute" data-i18n-aria="aria_mute"><svg class="i" data-i="volume"></svg></button>
+        <button type="button" class="icon-btn" id="btnRestart" data-i18n-aria="aria_restart"><svg class="i" data-i="refresh"></svg></button>
+      </div>
+      <div class="progress" id="progress">
+        <div class="segs"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="plabel" id="plabel"></div>
+      </div>
+      <div class="transcript" id="transcript" role="log" aria-live="polite"></div>
+      <div class="chips" id="chips" hidden></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <input type="text" id="msgInput" enterkeyhint="send" data-i18n-ph="ph_input" autocapitalize="sentences">
+        <button type="submit" class="send" id="btnSend" data-i18n-aria="aria_send"><svg class="i" data-i="send"></svg></button>
+        <button type="button" class="mic" id="btnMic" data-i18n-aria="aria_mic"><svg class="i" data-i="mic"></svg></button>
+      </form>
+
+      <div class="hero" id="hero">
+        <div class="orb big" id="heroOrb" aria-hidden="true"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <h1 data-i18n="hero_title"></h1>
+        <p data-i18n="hero_sub"></p>
+        <div class="hero-actions">
+          <button type="button" class="btn primary lg" id="btnStartVoice"><svg class="i" data-i="mic"></svg><span data-i18n="btn_voice"></span></button>
+          <button type="button" class="btn lg" id="btnStartText" data-i18n="btn_text"></button>
+        </div>
+        <p class="note" id="heroNote" hidden></p>
+      </div>
+    </section>
+
+    <!-- APPOINTMENTS -->
+    <section id="view-appts" class="view" aria-label="Appointments">
+      <div class="page-head"><h2 data-i18n="appts_title"></h2><span class="muted" id="apptCount"></span></div>
+      <div class="toolbar">
+        <div class="seg" role="group" id="filterSeg">
+          <button type="button" data-f="up" aria-pressed="true" data-i18n="f_upcoming"></button>
+          <button type="button" data-f="all" aria-pressed="false" data-i18n="f_all"></button>
+        </div>
+        <div class="tools">
+          <button type="button" class="btn sm" id="btnExport"><svg class="i" data-i="download"></svg><span data-i18n="btn_export"></span></button>
+          <button type="button" class="btn sm danger" id="btnClear"><svg class="i" data-i="trash"></svg><span data-i18n="btn_clear"></span></button>
+        </div>
+      </div>
+      <div class="list" id="apptList"></div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view" aria-label="Settings">
+      <div class="form" id="settingsForm">
+        <div class="page-head" style="padding-left:0;padding-right:0"><h2 data-i18n="set_title"></h2></div>
+        <div class="notice" id="storeWarn" hidden></div>
+
+        <div class="group">
+          <h3 data-i18n="sec_business"></h3>
+          <div class="field"><label for="s_business" data-i18n="f_bname"></label><input type="text" id="s_business" maxlength="60"></div>
+          <div class="field"><label for="s_type" data-i18n="f_btype"></label><input type="text" id="s_type" maxlength="40" list="typeList"><datalist id="typeList"><option value="Dental clinic"><option value="Medical clinic"><option value="Skin and hair clinic"><option value="Physiotherapy centre"><option value="Salon and spa"><option value="Veterinary clinic"><option value="Diagnostic lab"><option value="Gym and fitness studio"></datalist></div>
+          <div class="field"><label for="s_contact" data-i18n="f_contact"></label><input type="tel" id="s_contact" inputmode="tel" maxlength="20"></div>
+        </div>
+
+        <div class="group">
+          <h3 data-i18n="sec_reception"></h3>
+          <div class="field"><label for="s_assistant" data-i18n="f_assistant"></label><input type="text" id="s_assistant" maxlength="24"></div>
+          <div class="field"><label for="s_wel_en" data-i18n="f_wel_en"></label><textarea id="s_wel_en" rows="4" maxlength="400"></textarea></div>
+          <div class="field"><label for="s_wel_hi" data-i18n="f_wel_hi"></label><textarea id="s_wel_hi" rows="4" maxlength="400"></textarea><div class="hint" data-i18n="h_wel"></div></div>
+        </div>
+
+        <div class="group">
+          <h3 data-i18n="sec_booking"></h3>
+          <div class="two">
+            <div class="field"><label for="s_open" data-i18n="f_open"></label><input type="time" id="s_open"></div>
+            <div class="field"><label for="s_close" data-i18n="f_close"></label><input type="time" id="s_close"></div>
+          </div>
+          <label class="switch-row"><span data-i18n="f_sunday"></span><input type="checkbox" class="switch" id="s_sunday"></label>
+          <div class="field"><label for="s_services" data-i18n="f_services"></label><textarea id="s_services" rows="7"></textarea><div class="hint" data-i18n="h_services"></div></div>
+        </div>
+
+        <div class="group">
+          <h3 data-i18n="sec_voice"></h3>
+          <div class="field"><label for="s_rate"><span data-i18n="f_rate"></span> <output id="s_rate_out" class="muted"></output></label><input type="range" id="s_rate" min="0.7" max="1.3" step="0.05"></div>
+          <div class="field"><label for="s_voice_en" data-i18n="f_voice_en"></label><div class="voice-row"><select id="s_voice_en"></select><button type="button" class="btn sm" id="testEn" data-i18n="btn_test"></button></div></div>
+          <div class="field"><label for="s_voice_hi" data-i18n="f_voice_hi"></label><div class="voice-row"><select id="s_voice_hi"></select><button type="button" class="btn sm" id="testHi" data-i18n="btn_test"></button></div><div class="hint" data-i18n="h_voice"></div></div>
+          <label class="switch-row"><span data-i18n="f_auto"></span><input type="checkbox" class="switch" id="s_auto"></label>
+        </div>
+      </div>
+      <div class="savebar">
+        <button type="button" class="btn" id="btnReset" data-i18n="btn_reset"></button>
+        <button type="button" class="btn primary" id="btnSave" data-i18n="btn_save"></button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button type="button" data-v="talk" aria-current="page"><svg class="i" data-i="mic"></svg><span data-i18n="tab_talk"></span></button>
+    <button type="button" data-v="appts"><svg class="i" data-i="calendar"></svg><span data-i18n="tab_appts"></span></button>
+    <button type="button" data-v="settings"><svg class="i" data-i="sliders"></svg><span data-i18n="tab_settings"></span></button>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="m_title">
+    <div class="sheet">
+      <h3 id="m_title"></h3><p id="m_body"></p>
+      <div class="row"><button type="button" class="btn" id="m_cancel"></button><button type="button" class="btn primary" id="m_ok"></button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/*<PURE>*/
+const R=(src,flags)=>new RegExp(String(src).normalize('NFC'),flags||'');
+const esc=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function norm(s){
+  return String(s==null?'':s).normalize('NFC').toLowerCase()
+    .replace(/[\u0966-\u096F]/g,c=>String(c.charCodeAt(0)-0x966))
+    .replace(/[\u200b-\u200d\ufeff]/g,'')
+    .replace(/\s+/g,' ').trim();
+}
+const mkMap=o=>{const m={};Object.keys(o).forEach(k=>{m[norm(k)]=o[k];});return m;};
+const DIGIT_WORDS=mkMap({zero:0,shunya:0,'शून्य':0,'जीरो':0,'ज़ीरो':0,one:1,ek:1,'एक':1,two:2,do:2,'दो':2,three:3,teen:3,'तीन':3,four:4,char:4,chaar:4,'चार':4,five:5,paanch:5,panch:5,'पांच':5,'पाँच':5,'पाच':5,six:6,chhe:6,chhah:6,chah:6,'छह':6,'छः':6,'छे':6,'छ':6,seven:7,saat:7,'सात':7,eight:8,aath:8,'आठ':8,nine:9,nau:9,'नौ':9});
+const HOUR_WORDS=mkMap({one:1,ek:1,'एक':1,two:2,do:2,'दो':2,three:3,teen:3,'तीन':3,four:4,char:4,chaar:4,'चार':4,five:5,paanch:5,panch:5,'पांच':5,'पाँच':5,'पाच':5,six:6,chhe:6,chhah:6,'छह':6,'छः':6,'छे':6,seven:7,saat:7,'सात':7,eight:8,aath:8,'आठ':8,nine:9,nau:9,'नौ':9,ten:10,das:10,'दस':10,eleven:11,gyarah:11,'ग्यारह':11,twelve:12,barah:12,'बारह':12});
+function wordsToDigits(s,map){
+  return s.split(/([\s,.\-;:!?।]+)/).map(t=>Object.prototype.hasOwnProperty.call(map,t)?String(map[t]):t).join('');
+}
+const pad2=n=>String(n).padStart(2,'0');
+const toMin=s=>{const p=String(s).split(':').map(Number);return p[0]*60+(p[1]||0);};
+const fromMin=n=>pad2(Math.floor(n/60))+':'+pad2(n%60);
+const isoDate=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const parseISO=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);};
+function fmtTime(min){const h=Math.floor(min/60),m=min%60;return (h%12||12)+':'+pad2(m)+' '+(h<12?'AM':'PM');}
+function speakTime(min,lang){
+  const h24=Math.floor(min/60),m=min%60,h=h24%12||12,mm=m?':'+pad2(m):'';
+  if(lang==='hi'){const part=h24<12?'सुबह':h24<16?'दोपहर':h24<19?'शाम':'रात';return part+' '+h+mm+' बजे';}
+  return h+mm+' '+(h24<12?'AM':'PM');
+}
+function fmtPhone(p){return p&&p.length===10?p.slice(0,5)+' '+p.slice(5):(p||'');}
+function spacePhone(p){return p&&p.length===10?p.slice(0,5).split('').join(' ')+', '+p.slice(5).split('').join(' '):(p||'');}
+
+/* ---- name ---- */
+const NAME_PREFIX=[
+  R('^(hello|hi|hey|namaste|namaskar|नमस्ते|नमस्कार)\\s+','i'),
+  R("^(my name is|my name's|this is|it is|it's|its|i am|i'm|im|call me|name is|name)\\s+",'i'),
+  R('^(मेरा नाम है|मेरा नाम|नाम|मैं|मैंने|मै|mera naam hai|mera naam|mera nam|mera name|mera|mai|main|mein)\\s+','i')
+];
+const NAME_SUFFIX=R("\\s+(है|हूँ|हूं|हु|hai|hu|hoon|hun|speaking|here|bol raha hu|bol rahi hu|बोल रहा हूँ|बोल रही हूँ)$",'i');
+const NOT_NAMES=new Set(['yes','no','ok','okay','hello','hi','hey','haan','nahi','नहीं','हाँ','हां'].map(norm));
+function extractName(txt){
+  let s=String(txt||'').normalize('NFC').replace(/[.,!?।;:]/g,' ').replace(/\s+/g,' ').trim();
+  for(let k=0;k<3;k++){NAME_PREFIX.forEach(re=>{s=s.replace(re,'').trim();});}
+  s=s.replace(NAME_SUFFIX,'').trim();
+  const words=s.split(' ').filter(Boolean);
+  if(!words.length||words.length>4) return null;
+  if(words.some(w=>/\d/.test(w))) return null;
+  if(words.length===1&&NOT_NAMES.has(norm(words[0]))) return null;
+  const out=words.slice(0,3).map(w=>/^[a-z]/i.test(w)?w[0].toUpperCase()+w.slice(1).toLowerCase():w).join(' ');
+  return out.length>=2?out:null;
+}
+
+/* ---- phone ---- */
+function parsePhone(txt){
+  let s=wordsToDigits(norm(txt),DIGIT_WORDS);
+  s=s.replace(R('(double|डबल|dabal|dubal)\\s*(\\d)','g'),(m,a,d)=>d+d).replace(R('(triple|ट्रिपल|tripal)\\s*(\\d)','g'),(m,a,d)=>d+d+d);
+  let d=s.replace(/\D/g,'');
+  if(d.length===12&&d.indexOf('91')===0) d=d.slice(2);
+  else if(d.length===11&&d[0]==='0') d=d.slice(1);
+  else if(d.length===13&&d.indexOf('091')===0) d=d.slice(3);
+  return /^[6-9]\d{9}$/.test(d)?d:null;
+}
+
+/* ---- services ---- */
+const DEFAULT_SERVICES=[
+ {en:'General check-up',hi:'सामान्य जांच',kw:['check-up','check up','checkup','consult','consultation','general','exam','examination','routine','jaanch','janch','जांच','जाँच','चेकअप','चेक अप','परामर्श','सलाह','दिखाना','dikhana']},
+ {en:'Teeth cleaning',hi:'दांतों की सफाई',kw:['clean','scaling','polish','plaque','tartar','safai','सफाई','क्लीनिंग','स्केलिंग','साफ']},
+ {en:'Toothache / emergency',hi:'दांत दर्द / इमरजेंसी',kw:['pain','painful','ache','toothache','emergency','urgent','hurt','hurts','swelling','swollen','bleeding','dard','दर्द','दरद','इमरजेंसी','सूजन','खून']},
+ {en:'Cavity filling',hi:'कैविटी फिलिंग',kw:['filling','cavity','cavities','decay','hole','keeda','कैविटी','फिलिंग','कीड़ा','कीड़े','सड़न','छेद']},
+ {en:'Root canal',hi:'रूट कैनाल',kw:['root canal','rootcanal','rct','root','रूट कैनाल','रूट','कैनाल']},
+ {en:'Tooth extraction',hi:'दांत निकलवाना',kw:['extract','extraction','remove','removal','pull','wisdom','nikal','nikalna','निकल','निकाल','निकलवाना','अक्ल दाढ़','दाढ़']},
+ {en:'Braces / aligners',hi:'ब्रेसेस / अलाइनर',kw:['brace','braces','aligner','aligners','straighten','crooked','ब्रेसेस','ब्रेस','अलाइनर','तार','टेढ़े']},
+ {en:'Teeth whitening',hi:'दांत सफेद करवाना',kw:['whiten','whitening','bleach','bleaching','shine','yellow','safed','सफेद','सफ़ेद','व्हाइटनिंग','चमक','पीले']},
+ {en:'Implants / dentures',hi:'इम्प्लांट / नकली दांत',kw:['implant','implants','denture','dentures','crown','crowns','bridge','false teeth','इम्प्लांट','इम्प्लान्ट','नकली','डेंचर','क्राउन','ब्रिज']}
+];
+const DEFAULT_SERVICES_TEXT=DEFAULT_SERVICES.map(s=>s.en+' | '+s.hi).join('\n');
+const STOP=new Set(['and','for','the','with','care','service','services','new','from','your']);
+function deriveKw(sv){
+  const words=(sv.en+' '+sv.hi).toLowerCase().split(/[\s\/,\-()]+/).filter(w=>w.length>=3&&!STOP.has(w));
+  return Array.from(new Set(words));
+}
+function parseServices(text){
+  return String(text||'').split(/\n/).map(l=>l.trim()).filter(Boolean).slice(0,20).map(l=>{
+    const parts=l.split('|').map(x=>x.trim());
+    const en=parts[0]||'', hi=parts[1]||parts[0]||'';
+    const def=DEFAULT_SERVICES.find(d=>norm(d.en)===norm(en));
+    const sv={en:en,hi:hi};
+    sv.kw=def?def.kw.slice():deriveKw(sv);
+    return sv;
+  }).filter(s=>s.en);
+}
+function kwHit(s,kw){
+  kw=norm(kw);
+  if(!kw) return false;
+  if(/^[a-z0-9 '\-]+$/.test(kw)) return new RegExp('(^|[^a-z])'+esc(kw)).test(s);
+  return s.indexOf(kw)!==-1;
+}
+function matchService(txt,services){
+  const s=norm(txt); if(!s) return null;
+  let best=null,bestScore=0;
+  services.forEach(sv=>{
+    let score=0;
+    sv.kw.forEach(kw=>{if(kwHit(s,kw)) score+=norm(kw).length>5?2:1;});
+    const en=norm(sv.en),hi=norm(sv.hi);
+    if(s.indexOf(en)!==-1||(hi&&s.indexOf(hi)!==-1)) score+=5;
+    if(score>bestScore){best=sv;bestScore=score;}
+  });
+  return best;
+}
+const RE_UNSURE=R("not sure|don't know|dont know|no idea|any service|anything|pata nahi|पता नहीं|पता नही|कुछ भी|koi bhi|kuch bhi|कोई भी");
+const RE_LIST=R('(what|which|list|कौन|क्या|कितनी|konsi|kaun).*(service|treatment|offer|options|सेवा|सर्विस|इलाज|सेवाएँ)');
+
+/* ---- yes / no / change ---- */
+const YES=new Set(['yes','yeah','yep','yup','ok','okay','sure','correct','confirm','confirmed','right','fine','proceed','book','haan','han','haa','ha','ji','jee','theek','thik','sahi','pakka','हाँ','हां','हा','जी','ठीक','सही','कन्फर्म','पक्का','बिल्कुल','ओके'].map(norm));
+const NO=new Set(['no','nope','nah','wrong','cancel','incorrect','nahi','nahin','nai','galat','नहीं','नही','गलत','ना','रद्द'].map(norm));
+function yesNo(txt){
+  const toks=norm(txt).split(/[\s,.!?।;:]+/).filter(Boolean);
+  const y=toks.some(t=>YES.has(t)),n=toks.some(t=>NO.has(t));
+  if(y&&!n) return 'yes'; if(n) return 'no'; return null;
+}
+function changeTarget(txt){
+  const s=norm(txt);
+  const has={
+    name:R('(^|[^a-z])(name|naam|nam)([^a-z]|$)|नाम').test(s),
+    service:R('service|treatment|ilaaj|ilaj|इलाज|सेवा|सर्विस|ट्रीटमेंट').test(s),
+    phone:R('phone|mobile|number|contact|नंबर|फोन|फ़ोन|मोबाइल').test(s),
+    date:R('(^|[^a-z])(date|day|tarikh|tareekh|din)([^a-z]|$)|तारीख|तारिख|दिन').test(s),
+    time:R('(^|[^a-z])(time|samay|slot)([^a-z]|$)|समय|टाइम').test(s)
+  };
+  const found=['name','service','phone','date','time'].filter(k=>has[k]);
+  return found.length?{first:found[0],both:has.date&&has.time}:null;
+}
+const RE_REPEAT=R('^(repeat|repeat that|say that again|say again|again|pardon|can you repeat|can you repeat that|what|dobara|dobara bolo|phir se bolo|दोबारा|दोबारा बोलो|फिर से बोलो|दोहराइए|क्या)$');
+const RE_RESTART=R('^(start over|restart|start again|begin again|शुरू से|फिर से शुरू|शुरू से शुरू करो)$');
+const RE_ANOTHER=R('another|new|again|book|दूसरा|नया|फिर|दोबारा');
+
+/* ---- date ---- */
+const MONTHS=[['january','jan','जनवरी'],['february','feb','फरवरी','फ़रवरी'],['march','mar','मार्च'],['april','apr','अप्रैल'],['may','मई'],['june','jun','जून'],['july','jul','जुलाई'],['august','aug','अगस्त'],['september','sep','sept','सितंबर','सितम्बर'],['october','oct','अक्टूबर','अक्तूबर'],['november','nov','नवंबर','नवम्बर'],['december','dec','दिसंबर','दिसम्बर']];
+const MONTH_LIST=[];
+MONTHS.forEach((names,i)=>names.forEach(n=>MONTH_LIST.push([norm(n),i])));
+MONTH_LIST.sort((a,b)=>b[0].length-a[0].length);
+const MONTH_ALT=MONTH_LIST.map(x=>esc(x[0])).join('|');
+const RE_DM=new RegExp('(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?('+MONTH_ALT+')(?![a-z])');
+const RE_MD=new RegExp('(?<![a-z])('+MONTH_ALT+')(?![a-z])\\.?\\s*(\\d{1,2})(?:st|nd|rd|th)?(?!\\d)');
+const monthIndex=name=>{const f=MONTH_LIST.find(x=>x[0]===name);return f?f[1]:-1;};
+const WEEKDAYS=[['sunday','sun','ravivar','रविवार','इतवार','itwar'],['monday','mon','somvar','सोमवार'],['tuesday','tue','tues','mangalvar','मंगलवार'],['wednesday','wed','budhvar','बुधवार'],['thursday','thu','thur','thurs','guruvar','veervar','गुरुवार','बृहस्पतिवार','वीरवार'],['friday','fri','shukravar','शुक्रवार'],['saturday','sat','shanivar','शनिवार']].map(a=>a.map(norm));
+function parseDate(txt,today){
+  const s=norm(txt); if(!s) return null;
+  const T=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  const add=n=>{const d=new Date(T);d.setDate(d.getDate()+n);return d;};
+  const mk=(y,m,d)=>{const dt=new Date(y,m,d);return(dt.getFullYear()===y&&dt.getMonth()===m&&dt.getDate()===d)?dt:null;};
+  const noYear=(m,d)=>{
+    let dt=mk(T.getFullYear(),m,d); if(!dt) return null;
+    if(dt<T&&(T-dt)/86400000>200) dt=mk(T.getFullYear()+1,m,d);
+    return dt;
+  };
+  let m;
+  if((m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/))) return mk(+m[1],+m[2]-1,+m[3]);
+  if(R('day after tomorrow|dayafter|parso|parson|परसों|परसो').test(s)) return add(2);
+  if(R('(^|\\s)(tomorrow|tmrw|tomorow|tommorow|kal|कल)(\\s|$)').test(s)) return add(1);
+  if(R('(^|\\s)(today|aaj|आज)(\\s|$)').test(s)) return add(0);
+  if((m=s.match(RE_DM))){const mi=monthIndex(m[2]);if(mi>=0) return noYear(mi,+m[1]);}
+  if((m=s.match(RE_MD))){const mi=monthIndex(m[1]);if(mi>=0) return noYear(mi,+m[2]);}
+  if((m=s.match(/(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/))){
+    let d=+m[1],mo=+m[2];
+    if(mo>12&&d<=12){const t=d;d=mo;mo=t;}
+    if(mo>=1&&mo<=12){
+      if(m[3]){let y=+m[3];if(y<100) y+=2000;return mk(y,mo-1,d);}
+      return noYear(mo-1,d);
+    }
+  }
+  const toks=s.split(/[^a-z\u0900-\u097f]+/).filter(Boolean);
+  for(let wd=0;wd<7;wd++){
+    if(WEEKDAYS[wd].some(n=>toks.indexOf(n)!==-1)){
+      let diff=(wd-T.getDay()+7)%7; if(diff===0) diff=7; return add(diff);
+    }
+  }
+  if((m=s.match(R('(\\d{1,2})\\s*(?:st|nd|rd|th|तारीख|तारिख|tarikh|tareekh|date)')))||(m=s.match(/^(\d{1,2})$/))){
+    const day=+m[1];
+    let dt=mk(T.getFullYear(),T.getMonth(),day);
+    if(!dt||dt<T) dt=mk(T.getFullYear(),T.getMonth()+1,day);
+    if(!dt&&T.getMonth()===11) dt=mk(T.getFullYear()+1,0,day);
+    return dt;
+  }
+  return null;
+}
+
+/* ---- time ---- */
+function resolveAmPm(h,mi,ap,openMin,closeMin){
+  if(h>=13) return h*60+mi;
+  if(h===0) return mi;
+  if(ap==='a') return (h%12)*60+mi;
+  if(ap==='p') return (h%12+12)*60+mi;
+  const c1=(h%12)*60+mi,c2=(h%12+12)*60+mi;
+  const in1=c1>=openMin&&c1<closeMin,in2=c2>=openMin&&c2<closeMin;
+  if(in1&&!in2) return c1; if(in2&&!in1) return c2;
+  if(h===12) return c2; if(h>=7) return c1; return c2;
+}
+function parseTime(txt,openMin,closeMin){
+  let s=norm(txt); if(!s) return null;
+  s=wordsToDigits(s,HOUR_WORDS);
+  s=s.replace(R('(साढ़े|साढे|sadhe|saadhe|sade)\\s*(\\d{1,2})','g'),(m,a,h)=>h+':30');
+  s=s.replace(R('(सवा|sava|sawa)\\s*(\\d{1,2})','g'),(m,a,h)=>h+':15');
+  s=s.replace(R('(पौने|paune|pone)\\s*(\\d{1,2})','g'),(m,a,h)=>(+h===1?12:+h-1)+':45');
+  s=s.replace(R('(डेढ़|डेढ|dedh)','g'),'1:30').replace(R('(ढाई|dhai|dhaai)','g'),'2:30');
+  const apM=s.match(/\d\s*([ap])\.?\s?m\b/);
+  let ap=apM?apM[1]:null;
+  if(!ap){
+    if(R('सुबह|सवेरे|subah|subha|savere|morning').test(s)) ap='a';
+    else if(R('शाम|दोपहर|रात|dopahar|dophar|shaam|raat|evening|afternoon|night').test(s)) ap='p';
+  }
+  let h=null,mi=0,m;
+  if((m=s.match(/(\d{1,2})\s*[:.h]\s*(\d{2})(?!\d)/))){h=+m[1];mi=+m[2];}
+  else if((m=s.match(R("(\\d{1,2})\\s*(?:am|pm|a\\.m|p\\.m|baje|बजे|o'?clock|oclock|hrs|hours|hour)")))){h=+m[1];}
+  else if((m=s.match(/(?:^|\s)(\d{1,2})\s+(\d{2})(?:\s|$)/))){h=+m[1];mi=+m[2];}
+  else if((m=s.match(/(?:^|\s)(\d{1,2})(?:\s|$)/))){h=+m[1];}
+  if(h==null){return /\bnoon\b/.test(s)?720:null;}
+  if(h>23||mi>59) return null;
+  return resolveAmPm(h,mi,ap,openMin,closeMin);
+}
+function dayPart(txt){
+  const s=norm(txt);
+  if(R('सुबह|सवेरे|subah|subha|savere|morning').test(s)) return 'morning';
+  if(R('दोपहर|dopahar|dophar|afternoon').test(s)) return 'afternoon';
+  if(R('शाम|shaam|evening|raat|night').test(s)) return 'evening';
+  if(R('any time|anytime|koi bhi|kuch bhi|कभी भी|कोई भी|जब भी|earliest|first').test(s)) return 'any';
+  return null;
+}
+/*</PURE>*/
+
+/* ================= storage ================= */
+const mem={};
+const store={
+  ok:(function(){try{localStorage.setItem('__t','1');localStorage.removeItem('__t');return true;}catch(e){return false;}})(),
+  get(k,d){try{const v=this.ok?localStorage.getItem(k):mem[k];return v?JSON.parse(v):d;}catch(e){return d;}},
+  set(k,v){const s=JSON.stringify(v);try{if(this.ok) localStorage.setItem(k,s); else mem[k]=s;}catch(e){mem[k]=s;}}
+};
+const KEY_S='avr.settings.v1', KEY_A='avr.appointments.v1';
+const MAX_DAYS=60;
+
+const DEFAULTS={
+  businessName:'Smile Care Dental Clinic',
+  businessType:'Dental clinic',
+  receptionist:'Riya',
+  welcomeEn:"Namaste! Welcome to {business}. I'm {assistant}, your virtual receptionist. I'll help you book an appointment.",
+  welcomeHi:'नमस्ते! {business} में आपका स्वागत है। मैं {assistant} हूँ, आपकी वर्चुअल रिसेप्शनिस्ट। मैं आपका अपॉइंटमेंट बुक करने में मदद करूँगी।',
+  contact:'+91 98765 43210',
+  openTime:'10:00', closeTime:'19:00', closedSunday:true,
+  servicesText:DEFAULT_SERVICES_TEXT,
+  rate:1, voiceEn:'', voiceHi:'', autoListen:true, lang:''
+};
+let cfg=Object.assign({},DEFAULTS,store.get(KEY_S,{}));
+let appts=store.get(KEY_A,[]);
+if(!Array.isArray(appts)) appts=[];
+let services=parseServices(cfg.servicesText); if(!services.length) services=parseServices(DEFAULT_SERVICES_TEXT);
+let lang=cfg.lang||((navigator.language||'').toLowerCase().indexOf('hi')===0?'hi':'en');
+const saveAppts=()=>store.set(KEY_A,appts);
+
+/* ================= text ================= */
+const UI={
+en:{
+tab_talk:'Receptionist',tab_appts:'Appointments',tab_settings:'Settings',
+hero_title:"Hi, I'm {assistant}",hero_sub:'Your virtual receptionist at {business}. Speak or type to book an appointment in under a minute.',
+btn_voice:'Start talking',btn_text:'Type instead',
+note_no_sr:"Voice input isn't supported in this browser. Chrome on Android works best. You can still type and tap options.",
+note_no_tts:"This browser can't speak replies aloud, so answers will appear as text.",
+note_secure:'For the microphone to work, open this page over HTTPS.',
+st_ready:'Ready',st_speak:'Speaking…',st_listen:'Listening…',st_muted:'Voice off',
+ph_input:'Type your reply…',aria_send:'Send',aria_mic:'Speak',aria_stop:'Stop listening',aria_mute:'Turn voice off',aria_unmute:'Turn voice on',aria_restart:'Start over',
+step_name:'Name',step_service:'Service',step_phone:'Mobile',step_date:'Date',step_time:'Time',step_confirm:'Confirm',step_of:'Step {n} of 6: {label}',step_done:'Booked',
+chip_today:'Today',chip_tomorrow:'Tomorrow',chip_dayafter:'Day after tomorrow',pick_date:'Pick a date',
+chip_yes:'Yes, confirm',chg_name:'Change name',chg_service:'Change service',chg_phone:'Change mobile',chg_date:'Change date',chg_time:'Change time',
+chip_another:'Book another',chip_view:'View appointments',chip_call:'Call us',
+sum_title:'Please check your details',conf_title:'Appointment confirmed',lbl_name:'Name',lbl_service:'Service',lbl_phone:'Mobile',lbl_date:'Date',lbl_time:'Time',lbl_ref:'Reference',btn_cal:'Add to calendar',new_booking:'New booking',
+appts_title:'Appointments',f_upcoming:'Upcoming',f_all:'All',btn_export:'Export CSV',btn_clear:'Clear all',
+count_one:'{n} appointment',count_many:'{n} appointments',
+empty_title:'No appointments yet',empty_body:'Bookings made with the receptionist appear here. They are saved only in this browser.',btn_sample:'Add sample appointments',btn_goTalk:'Open receptionist',
+empty_up_title:'No upcoming appointments',empty_up_body:'Everything booked so far is in the past or cancelled.',btn_showall:'Show all',
+tag_cancelled:'Cancelled',tag_past:'Past',btn_cancel:'Cancel',btn_delete:'Delete',
+m_cancel_title:'Cancel this appointment?',m_cancel_body:'{name}, {date} at {time}. The appointment will be marked as cancelled and the time slot becomes free.',
+m_clear_title:'Delete all appointments?',m_clear_body:'This removes every appointment saved in this browser. It cannot be undone.',
+m_restart_title:'Start over?',m_restart_body:'Your answers so far will be cleared.',
+m_reset_title:'Reset settings?',m_reset_body:'Business details, messages and voice options return to their defaults. Saved appointments are kept.',
+btn_keep:'Keep',btn_cancel_appt:'Cancel appointment',btn_delete_all:'Delete all',btn_startover:'Start over',btn_resetgo:'Reset',btn_back:'Back',
+set_title:'Business settings',sec_business:'Business',f_bname:'Business name',f_btype:'Business type',f_contact:'Contact number',
+sec_reception:'Receptionist',f_assistant:'Receptionist name',f_wel_en:'Welcome message (English)',f_wel_hi:'Welcome message (Hindi)',h_wel:'Use {business} and {assistant} to insert those names.',
+sec_booking:'Booking',f_open:'Opens at',f_close:'Closes at',f_sunday:'Closed on Sundays',f_services:'Services',h_services:'One per line. Write "English | हिन्दी" to give both languages.',
+sec_voice:'Voice',f_rate:'Speaking speed',f_voice_en:'English voice',f_voice_hi:'Hindi voice',f_auto:'Listen automatically after each answer',v_auto:'Automatic (female voice preferred)',v_none:'No voice found for this language',btn_test:'Test',
+h_voice:"Voices come from your phone or browser. If a Hindi voice is missing, install Hindi voice data in your device's text-to-speech settings.",
+btn_save:'Save settings',btn_reset:'Reset to defaults',saved:'Settings saved',
+err_name:'Enter a business name.',err_contact:'Enter a valid contact number.',err_hours:'Closing time must be after opening time.',err_services:'Add at least one service.',
+warn_storage:'This browser blocks local storage here, so saved data will be lost when you close the page.',
+test_line:'Hello, this is {assistant} from {business}. How can I help you today?',
+t_mic_denied:"Microphone access is blocked. Allow it in your browser's site settings, or type instead.",t_no_mic:'No microphone was found on this device.',t_net:'Speech recognition needs an internet connection in Chrome.',t_nospeech:"I didn't hear anything. Tap the mic to try again.",t_nohindi:'No Hindi voice found on this device. Replies may not be spoken.',t_voice_off:'Voice is off',t_voice_on:'Voice is on',
+t_cal:'Calendar file downloaded',t_csv:'CSV downloaded',t_sample:'Sample appointments added',t_cancelled:'Appointment cancelled',t_deleted:'Appointment deleted',t_cleared:'All appointments deleted',t_reset:'Settings reset',t_nonum:'No contact number set. Add one in Settings.'
+},
+hi:{
+tab_talk:'रिसेप्शनिस्ट',tab_appts:'अपॉइंटमेंट',tab_settings:'सेटिंग्स',
+hero_title:'नमस्ते, मैं {assistant} हूँ',hero_sub:'{business} की वर्चुअल रिसेप्शनिस्ट। एक मिनट से कम में अपॉइंटमेंट बुक करने के लिए बोलिए या टाइप कीजिए।',
+btn_voice:'बोलकर शुरू करें',btn_text:'टाइप करें',
+note_no_sr:'इस ब्राउज़र में बोलकर जवाब देना उपलब्ध नहीं है। Android पर Chrome सबसे अच्छा चलता है। आप टाइप करके या विकल्प चुनकर भी बुक कर सकते हैं।',
+note_no_tts:'यह ब्राउज़र जवाब बोलकर नहीं सुना सकता, इसलिए जवाब लिखकर दिखेंगे।',
+note_secure:'माइक्रोफ़ोन चलाने के लिए इस पेज को HTTPS पर खोलिए।',
+st_ready:'तैयार',st_speak:'बोल रही हूँ…',st_listen:'सुन रही हूँ…',st_muted:'आवाज़ बंद',
+ph_input:'अपना जवाब लिखिए…',aria_send:'भेजें',aria_mic:'बोलिए',aria_stop:'सुनना बंद करें',aria_mute:'आवाज़ बंद करें',aria_unmute:'आवाज़ चालू करें',aria_restart:'फिर से शुरू करें',
+step_name:'नाम',step_service:'सेवा',step_phone:'मोबाइल',step_date:'तारीख',step_time:'समय',step_confirm:'पुष्टि',step_of:'चरण {n}/6: {label}',step_done:'बुक हो गया',
+chip_today:'आज',chip_tomorrow:'कल',chip_dayafter:'परसों',pick_date:'तारीख चुनें',
+chip_yes:'हाँ, पक्का करें',chg_name:'नाम बदलें',chg_service:'सेवा बदलें',chg_phone:'मोबाइल बदलें',chg_date:'तारीख बदलें',chg_time:'समय बदलें',
+chip_another:'दूसरा बुक करें',chip_view:'अपॉइंटमेंट देखें',chip_call:'कॉल करें',
+sum_title:'कृपया अपनी जानकारी जाँच लें',conf_title:'अपॉइंटमेंट पक्का हो गया',lbl_name:'नाम',lbl_service:'सेवा',lbl_phone:'मोबाइल',lbl_date:'तारीख',lbl_time:'समय',lbl_ref:'रेफरेंस',btn_cal:'कैलेंडर में जोड़ें',new_booking:'नई बुकिंग',
+appts_title:'अपॉइंटमेंट',f_upcoming:'आने वाले',f_all:'सभी',btn_export:'CSV निकालें',btn_clear:'सब हटाएँ',
+count_one:'{n} अपॉइंटमेंट',count_many:'{n} अपॉइंटमेंट',
+empty_title:'अभी कोई अपॉइंटमेंट नहीं',empty_body:'रिसेप्शनिस्ट से की गई बुकिंग यहाँ दिखेंगी। ये सिर्फ़ इसी ब्राउज़र में सेव होती हैं।',btn_sample:'नमूना अपॉइंटमेंट जोड़ें',btn_goTalk:'रिसेप्शनिस्ट खोलें',
+empty_up_title:'कोई आने वाला अपॉइंटमेंट नहीं',empty_up_body:'अब तक की सभी बुकिंग बीत चुकी हैं या रद्द हो चुकी हैं।',btn_showall:'सभी दिखाएँ',
+tag_cancelled:'रद्द',tag_past:'बीत चुका',btn_cancel:'रद्द करें',btn_delete:'हटाएँ',
+m_cancel_title:'यह अपॉइंटमेंट रद्द करें?',m_cancel_body:'{name}, {date} को {time}। अपॉइंटमेंट रद्द हो जाएगा और समय खाली हो जाएगा।',
+m_clear_title:'सभी अपॉइंटमेंट हटाएँ?',m_clear_body:'इस ब्राउज़र में सेव सभी अपॉइंटमेंट हट जाएँगे। यह वापस नहीं हो सकता।',
+m_restart_title:'फिर से शुरू करें?',m_restart_body:'अब तक के आपके जवाब मिट जाएँगे।',
+m_reset_title:'सेटिंग्स रीसेट करें?',m_reset_body:'बिज़नेस की जानकारी, संदेश और आवाज़ के विकल्प शुरुआती मान पर लौट जाएँगे। सेव किए गए अपॉइंटमेंट बने रहेंगे।',
+btn_keep:'रहने दें',btn_cancel_appt:'अपॉइंटमेंट रद्द करें',btn_delete_all:'सब हटाएँ',btn_startover:'फिर से शुरू',btn_resetgo:'रीसेट करें',btn_back:'वापस',
+set_title:'बिज़नेस सेटिंग्स',sec_business:'बिज़नेस',f_bname:'बिज़नेस का नाम',f_btype:'बिज़नेस का प्रकार',f_contact:'संपर्क नंबर',
+sec_reception:'रिसेप्शनिस्ट',f_assistant:'रिसेप्शनिस्ट का नाम',f_wel_en:'स्वागत संदेश (अंग्रेज़ी)',f_wel_hi:'स्वागत संदेश (हिन्दी)',h_wel:'नाम जोड़ने के लिए {business} और {assistant} लिखें।',
+sec_booking:'बुकिंग',f_open:'खुलने का समय',f_close:'बंद होने का समय',f_sunday:'रविवार को बंद',f_services:'सेवाएँ',h_services:'हर लाइन में एक सेवा। दोनों भाषाओं के लिए "English | हिन्दी" लिखें।',
+sec_voice:'आवाज़',f_rate:'बोलने की गति',f_voice_en:'अंग्रेज़ी आवाज़',f_voice_hi:'हिन्दी आवाज़',f_auto:'हर जवाब के बाद अपने-आप सुनें',v_auto:'ऑटोमैटिक (महिला आवाज़ को प्राथमिकता)',v_none:'इस भाषा की आवाज़ नहीं मिली',btn_test:'सुनें',
+h_voice:'आवाज़ें आपके फ़ोन या ब्राउज़र से आती हैं। हिन्दी आवाज़ न मिले तो फ़ोन की टेक्स्ट-टू-स्पीच सेटिंग में हिन्दी वॉइस डेटा इंस्टॉल करें।',
+btn_save:'सेटिंग्स सेव करें',btn_reset:'शुरुआती मान पर लौटें',saved:'सेटिंग्स सेव हो गईं',
+err_name:'बिज़नेस का नाम लिखिए।',err_contact:'सही संपर्क नंबर लिखिए।',err_hours:'बंद होने का समय खुलने के बाद का होना चाहिए।',err_services:'कम से कम एक सेवा जोड़िए।',
+warn_storage:'यहाँ ब्राउज़र लोकल स्टोरेज रोक रहा है, इसलिए पेज बंद होने पर सेव किया डेटा मिट जाएगा।',
+test_line:'नमस्ते, मैं {business} से {assistant} बोल रही हूँ। मैं आपकी क्या मदद कर सकती हूँ?',
+t_mic_denied:'माइक्रोफ़ोन की अनुमति बंद है। ब्राउज़र की साइट सेटिंग में अनुमति दीजिए, या टाइप कीजिए।',t_no_mic:'इस डिवाइस में माइक्रोफ़ोन नहीं मिला।',t_net:'Chrome में बोली पहचानने के लिए इंटरनेट चाहिए।',t_nospeech:'मुझे कुछ सुनाई नहीं दिया। दोबारा कोशिश करने के लिए माइक दबाइए।',t_nohindi:'इस डिवाइस में हिन्दी आवाज़ नहीं मिली। जवाब बोले नहीं जा सकते।',t_voice_off:'आवाज़ बंद',t_voice_on:'आवाज़ चालू',
+t_cal:'कैलेंडर फ़ाइल डाउनलोड हुई',t_csv:'CSV डाउनलोड हुई',t_sample:'नमूना अपॉइंटमेंट जुड़ गए',t_cancelled:'अपॉइंटमेंट रद्द हुआ',t_deleted:'अपॉइंटमेंट हट गया',t_cleared:'सभी अपॉइंटमेंट हट गए',t_reset:'सेटिंग्स रीसेट हो गईं',t_nonum:'संपर्क नंबर सेट नहीं है। सेटिंग्स में जोड़िए।'
+}};
+
+const BOT={
+en:{
+askName:'May I have your name, please?',
+nameRetry:"Sorry, I didn't catch your name. Could you say it again?",
+askService:'Nice to meet you, {name}! Which service do you need today? You can say it or tap an option below.',
+serviceRetry:'Sorry, which service would you like? Please say it or tap one of the options.',
+serviceList:'We offer: {list}. Which one would you like?',
+askPhone:"Got it, {service}. What's your mobile number?",
+phoneRetry:'I need a valid 10-digit mobile number. Please say or type it again.',
+askDate:'Thanks. Which day would you like to visit? Say something like tomorrow, Friday, or 5 December.',
+dateRetry:"Sorry, I couldn't understand the date. Try \"tomorrow\", \"Friday\" or \"5 December\".",
+datePast:'That date has already passed. Please choose today or a later date.',
+dateFar:'I can book up to {days} days ahead. Please choose a nearer date.',
+dateClosed:"We're closed on Sundays. Please choose another day.",
+dateFull:'All slots on {date} are taken. Please choose another day.',
+askTime:'{date} works. What time suits you? We are open from {open} to {close}.',
+timeRetry:"Sorry, I didn't catch the time. Say something like 11 AM or 4:30 PM, or tap a slot.",
+timeUnavailable:"Sorry, {time} isn't available. The nearest open slots are {alts}.",
+timeSnap:"I've set that to {time}, the closest slot.",
+timeDayPart:'The earliest {part} slot is {time}. I have picked that for you.',
+part_morning:'morning',part_afternoon:'afternoon',part_evening:'evening',part_any:'available',
+confirmAsk:'Please confirm: {name}, {service}, mobile {phone}, on {date} at {time}. Shall I book it?',
+confirmWhat:'No problem. What would you like to change?',
+confirmHelp:'Say yes to confirm, or tell me what to change, such as the date or time.',
+slotTaken:'Sorry, that slot was just taken. Please pick another time.',
+done:"You're all set, {name}! Your appointment is confirmed for {date} at {time}. We look forward to seeing you at {business}. Your reference number is on the screen.",
+doneFollow:"Your appointment is already booked. Tap \"Book another\" if you'd like to make a new one.",
+newBooking:"Sure, let's book another appointment.",
+langSwitched:"Sure, I'll continue in English.",
+restartMsg:"Okay, let's start again."
+},
+hi:{
+askName:'कृपया अपना नाम बताइए।',
+nameRetry:'माफ़ कीजिए, मैं आपका नाम नहीं समझ पाई। कृपया दोबारा बताइए।',
+askService:'आपसे मिलकर अच्छा लगा, {name}! आज आपको कौन सी सेवा चाहिए? आप बोल सकते हैं या नीचे से चुन सकते हैं।',
+serviceRetry:'माफ़ कीजिए, आपको कौन सी सेवा चाहिए? कृपया बोलिए या नीचे से चुनिए।',
+serviceList:'हमारे यहाँ ये सेवाएँ हैं: {list}। आपको कौन सी चाहिए?',
+askPhone:'ठीक है, {service}। आपका मोबाइल नंबर क्या है?',
+phoneRetry:'मुझे 10 अंकों का सही मोबाइल नंबर चाहिए। कृपया दोबारा बोलिए या लिखिए।',
+askDate:'धन्यवाद। आप किस दिन आना चाहेंगे? जैसे कल, शुक्रवार, या 5 दिसंबर।',
+dateRetry:'माफ़ कीजिए, मैं तारीख नहीं समझ पाई। कृपया "कल", "शुक्रवार" या "5 दिसंबर" जैसा बोलिए।',
+datePast:'यह तारीख निकल चुकी है। कृपया आज या आगे की तारीख चुनिए।',
+dateFar:'मैं {days} दिन आगे तक ही बुक कर सकती हूँ। कृपया नज़दीकी तारीख चुनिए।',
+dateClosed:'रविवार को हम बंद रहते हैं। कृपया कोई और दिन चुनिए।',
+dateFull:'{date} के सभी स्लॉट भर चुके हैं। कृपया कोई और दिन चुनिए।',
+askTime:'{date} ठीक है। आपको किस समय आना है? हम {open} से {close} तक खुले हैं।',
+timeRetry:'माफ़ कीजिए, मैं समय नहीं समझ पाई। जैसे 11 बजे या शाम 4:30 बजे बोलिए, या नीचे से स्लॉट चुनिए।',
+timeUnavailable:'माफ़ कीजिए, {time} उपलब्ध नहीं है। सबसे नज़दीकी खाली स्लॉट हैं: {alts}।',
+timeSnap:'मैंने इसे {time} कर दिया है, यह सबसे नज़दीकी स्लॉट है।',
+timeDayPart:'{part} का सबसे पहला स्लॉट {time} है। मैंने वही चुन लिया है।',
+part_morning:'सुबह',part_afternoon:'दोपहर',part_evening:'शाम',part_any:'खाली',
+confirmAsk:'कृपया पुष्टि कीजिए: {name}, {service}, मोबाइल {phone}, {date} को {time}। क्या मैं बुक कर दूँ?',
+confirmWhat:'कोई बात नहीं। आप क्या बदलना चाहेंगे?',
+confirmHelp:'पुष्टि के लिए "हाँ" बोलिए, या बताइए कि क्या बदलना है, जैसे तारीख या समय।',
+slotTaken:'माफ़ कीजिए, वह स्लॉट अभी भर गया। कृपया कोई और समय चुनिए।',
+done:'आपका अपॉइंटमेंट पक्का हो गया है, {name}! हम आपको {date} को {time} {business} में मिलेंगे। आपका रेफरेंस नंबर स्क्रीन पर है।',
+doneFollow:'आपका अपॉइंटमेंट बुक हो चुका है। नया अपॉइंटमेंट बनाने के लिए "दूसरा बुक करें" दबाइए।',
+newBooking:'ज़रूर, एक और अपॉइंटमेंट बुक करते हैं।',
+langSwitched:'ठीक है, अब मैं हिन्दी में बात करूँगी।',
+restartMsg:'ठीक है, फिर से शुरू करते हैं।'
+}};
+
+function T(key,vars){
+  let s=(UI[lang]&&UI[lang][key]!=null)?UI[lang][key]:(UI.en[key]!=null?UI.en[key]:key);
+  return fill(s,Object.assign({business:cfg.businessName,assistant:cfg.receptionist},vars||{}));
+}
+function fill(s,vars){return String(s).replace(/\{(\w+)\}/g,(m,k)=>vars[k]!=null?vars[k]:m);}
+
+/* ================= dom helpers ================= */
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+function el(tag,cls,text){const e=document.createElement(tag);if(cls) e.className=cls;if(text!=null) e.textContent=text;return e;}
+const ICONS={
+mic:'<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/>',
+stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+send:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+volume:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+volumeoff:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/>',
+refresh:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
+calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+check:'<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+trash:'<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+download:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',
+sliders:'<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'
+};
+function icon(name){
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','i');s.innerHTML=ICONS[name]||'';return s;
+}
+function setIcon(btn,name){const s=btn.querySelector('svg');if(s) s.innerHTML=ICONS[name]||'';}
+$$('svg[data-i]').forEach(s=>{s.setAttribute('viewBox','0 0 24 24');s.innerHTML=ICONS[s.dataset.i]||'';});
+
+const transcript=$('#transcript'), chipsEl=$('#chips'), input=$('#msgInput'), hero=$('#hero');
+const miniOrb=$('#miniOrb'), heroOrb=$('#heroOrb'), btnMic=$('#btnMic'), btnMute=$('#btnMute');
+let toastTimer=null;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3200);}
+function confirmDialog(o){
+  return new Promise(resolve=>{
+    const m=$('#modal');$('#m_title').textContent=o.title;$('#m_body').textContent=o.body;
+    const ok=$('#m_ok'),cn=$('#m_cancel');ok.textContent=o.ok;cn.textContent=o.cancel||T('btn_keep');
+    ok.classList.toggle('danger',!!o.danger);
+    m.hidden=false;ok.focus();
+    const done=v=>{m.hidden=true;ok.onclick=cn.onclick=m.onclick=null;resolve(v);};
+    ok.onclick=()=>done(true);cn.onclick=()=>done(false);
+    m.onclick=e=>{if(e.target===m) done(false);};
+  });
+}
+
+/* ================= formatting with locale ================= */
+function fmtDate(d,l,withYear){
+  try{return new Intl.DateTimeFormat(l==='hi'?'hi-IN':'en-IN',Object.assign({weekday:'long',day:'numeric',month:'long'},withYear?{year:'numeric'}:{})).format(d);}
+  catch(e){return d.toDateString();}
+}
+function monthShort(d){try{return new Intl.DateTimeFormat(lang==='hi'?'hi-IN':'en-IN',{month:'short'}).format(d);}catch(e){return String(d.getMonth()+1);}}
+const svcName=(sv,l)=>((l||lang)==='hi'?(sv.hi||sv.en):sv.en);
+const openMin=()=>toMin(cfg.openTime), closeMin=()=>toMin(cfg.closeTime);
+const telHref=()=>'tel:'+String(cfg.contact||'').replace(/[^\d+]/g,'');
+const hasContact=()=>String(cfg.contact||'').replace(/\D/g,'').length>=7;
+
+/* ================= speech ================= */
+const synth=window.speechSynthesis;
+const hasTTS=!!synth&&('SpeechSynthesisUtterance' in window);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let voices=[], speaking=false, listening=false, micBlocked=false, noSpeechStreak=0, rec=null, pendingFin=null, keepUtter=null, silentTurn=-1, warnedHindi=false;
+
+function loadVoices(){
+  if(!hasTTS) return;
+  try{voices=synth.getVoices()||[];}catch(e){voices=[];}
+  populateVoiceSelects();
+}
+if(hasTTS){
+  loadVoices();
+  try{synth.onvoiceschanged=loadVoices;}catch(e){}
+  [400,1200,3000].forEach(ms=>setTimeout(loadVoices,ms));
+}
+function voiceScore(v,want){
+  const name=((v.name||'')+' '+(v.voiceURI||'')).toLowerCase(), l=(v.lang||'').toLowerCase().replace('_','-');
+  if(l.indexOf(want)!==0) return -1000;
+  let s=0;
+  if(want==='en'){if(l==='en-in') s+=6;else if(l==='en-us'||l==='en-gb') s+=3;else if(l==='en-au') s+=2;}
+  else if(l==='hi-in') s+=6;
+  if(/female|woman|zira|heera|hazel|susan|samantha|karen|moira|tessa|veena|swara|neerja|kalpana|aria|jenny|sonia|libby|natasha|priya|lekha|google हिन्दी|google hindi|google us english|google uk english female/.test(name)) s+=10;
+  if(/\bmale\b|david|\bmark\b|ravi|hemant|prabhat|madhur|rishi|\bguy\b|ryan|james|george|daniel|fred|google uk english male/.test(name)) s-=15;
+  if(/google|natural|online/.test(name)) s+=1;
+  return s;
+}
+function pickVoice(want){
+  if(!voices.length) return null;
+  const pref=want==='hi'?cfg.voiceHi:cfg.voiceEn;
+  if(pref){const f=voices.find(v=>v.voiceURI===pref);if(f) return f;}
+  let best=null,bs=-500;
+  voices.forEach(v=>{const sc=voiceScore(v,want);if(sc>bs){bs=sc;best=v;}});
+  return best;
+}
+function setSpeaking(v){speaking=v;refreshOrb();}
+function cancelSpeech(){
+  try{if(synth) synth.cancel();}catch(e){}
+  if(pendingFin){const f=pendingFin;pendingFin=null;f();}
+  setSpeaking(false);
+}
+function speak(text,tk,forceLang){
+  return new Promise(resolve=>{
+    if(!hasTTS||!S.voiceOn||!text||silentTurn===tk){resolve();return;}
+    const l=forceLang||lang;
+    let finished=false,timer=null;
+    const fin=()=>{if(finished) return;finished=true;clearTimeout(timer);if(pendingFin===fin) pendingFin=null;setSpeaking(false);resolve();};
+    const u=new SpeechSynthesisUtterance(text);
+    const v=pickVoice(l);
+    u.lang=v?v.lang:(l==='hi'?'hi-IN':'en-IN');
+    if(v) u.voice=v;
+    if(l==='hi'&&!warnedHindi&&voices.length&&!voices.some(x=>(x.lang||'').toLowerCase().replace('_','-').indexOf('hi')===0)){warnedHindi=true;toast(T('t_nohindi'));}
+    const rate=Math.min(1.4,Math.max(0.6,(+cfg.rate||1)*(l==='hi'?0.95:1)));
+    u.rate=rate;
+    u.pitch=(v&&/female|zira|heera|swara|neerja|kalpana|google/i.test(v.name||''))?1.05:1.18;
+    u.onstart=()=>setSpeaking(true);
+    u.onend=fin;u.onerror=fin;
+    keepUtter=u;pendingFin=fin;
+    setSpeaking(true);
+    try{if(synth.speaking||synth.pending) synth.cancel();}catch(e){}
+    setTimeout(()=>{if(finished) return;try{synth.speak(u);}catch(e){fin();}},60);
+    timer=setTimeout(fin,4000+text.length*120/rate);
+  });
+}
+
+function startListening(){
+  if(!SR||listening||micBlocked||!S.started||S.view!=='talk') return;
+  cancelSpeech();
+  let r;try{r=new SR();}catch(e){return;}
+  rec=r;r.lang=lang==='hi'?'hi-IN':'en-IN';r.interimResults=true;r.continuous=false;r.maxAlternatives=1;
+  let finalText='',handled=false,err='';
+  r.onstart=()=>{listening=true;refreshOrb();};
+  r.onresult=e=>{
+    let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){const res=e.results[i];if(res.isFinal) finalText+=res[0].transcript;else interim+=res[0].transcript;}
+    if(finalText&&!handled){handled=true;showInterim('');noSpeechStreak=0;onUserText(finalText.trim(),{via:'voice'});}
+    else showInterim(interim);
+  };
+  r.onerror=e=>{err=(e&&e.error)||'error';};
+  r.onend=()=>{listening=false;if(rec===r) rec=null;showInterim('');refreshOrb();if(!handled) recEnded(err);};
+  try{r.start();}catch(e){listening=false;rec=null;}
+}
+function stopListening(abort){
+  if(!rec) return;
+  const r=rec;try{if(abort) r.abort();else r.stop();}catch(e){}
+}
+function recEnded(err){
+  if(err==='aborted') return;
+  if(err==='not-allowed'||err==='service-not-allowed'){micBlocked=true;toast(T('t_mic_denied')+(window.isSecureContext===false?' '+T('note_secure'):''));return;}
+  if(err==='audio-capture'){toast(T('t_no_mic'));return;}
+  if(err==='network'){toast(T('t_net'));return;}
+  if(err==='language-not-supported'){toast('Language not supported for voice input.');return;}
+  noSpeechStreak++;toast(T('t_nospeech'));
+}
+let interimEl=null;
+function showInterim(t){
+  if(!t){if(interimEl){interimEl.remove();interimEl=null;}return;}
+  if(!interimEl){interimEl=el('div','msg user interim');transcript.appendChild(interimEl);}
+  interimEl.textContent=t;scrollDown();
+}
+function maybeAutoListen(){
+  if(!S.started||!S.voiceOn||!cfg.autoListen||!SR||micBlocked||S.step==='done'||S.view!=='talk'||document.hidden) return;
+  if(noSpeechStreak>=2||document.activeElement===input) return;
+  setTimeout(()=>{if(!speaking&&!listening&&S.view==='talk'&&document.activeElement!==input) startListening();},350);
+}
+function onMic(){
+  if(!S.started){startSession(true);return;}
+  if(listening){stopListening(false);return;}
+  if(!SR){toast(T('note_no_sr'));return;}
+  noSpeechStreak=0;micBlocked=false;
+  if(speaking||pendingFin) silentTurn=turn;
+  startListening();
+}
+
+/* ================= conversation ================= */
+const S={started:false,voiceOn:true,step:'name',data:{},editing:false,view:'talk',last:null};
+const ORDER=['name','service','phone','date','time','confirm'];
+let turn=0;
+const newTurn=()=>{cancelSpeech();return ++turn;};
+
+function scrollDown(){transcript.scrollTop=transcript.scrollHeight;}
+function addBubble(type,text){const b=el('div','msg '+type,text);if(interimEl) transcript.insertBefore(b,interimEl);else transcript.appendChild(b);scrollDown();return b;}
+function addDivider(text){transcript.appendChild(el('div','divider',text));scrollDown();}
+function dlRows(rows){
+  const dl=el('dl');
+  rows.forEach(r=>{dl.appendChild(el('dt',null,r[0]));dl.appendChild(el('dd',null,r[1]));});
+  return dl;
+}
+function addSummaryCard(){
+  const d=S.data,c=el('div','slip');
+  c.appendChild(el('h3',null,T('sum_title')));
+  c.appendChild(dlRows([
+    [T('lbl_name'),d.name],[T('lbl_service'),svcName(d.service)],[T('lbl_phone'),fmtPhone(d.phone)],
+    [T('lbl_date'),fmtDate(parseISO(d.date),lang,true)],[T('lbl_time'),fmtTime(d.time)]
+  ]));
+  transcript.appendChild(c);scrollDown();
+}
+function addConfirmedCard(a){
+  const c=el('div','slip ok');
+  const head=el('div','slip-head');head.appendChild(icon('check'));head.appendChild(el('span',null,T('conf_title')));
+  c.appendChild(head);
+  c.appendChild(el('div','slip-big',fmtTime(toMin(a.time))));
+  c.appendChild(el('p','slip-sub',fmtDate(parseISO(a.date),lang,true)));
+  c.appendChild(dlRows([
+    [T('lbl_name'),a.name],[T('lbl_service'),lang==='hi'?a.serviceHi:a.serviceEn],[T('lbl_phone'),fmtPhone(a.phone)],[T('lbl_ref'),a.ref]
+  ]));
+  const act=el('div','slip-actions');
+  const bc=el('button','btn');bc.type='button';bc.appendChild(icon('calendar'));bc.appendChild(el('span',null,T('btn_cal')));bc.onclick=()=>downloadICS(a);act.appendChild(bc);
+  if(hasContact()){const call=el('a','btn');call.href=telHref();call.appendChild(icon('phone'));call.appendChild(el('span',null,T('chip_call')));act.appendChild(call);}
+  c.appendChild(act);
+  transcript.appendChild(c);scrollDown();
+}
+
+function dispVars(){
+  const d=S.data;
+  return {
+    name:d.name||'',service:d.service?svcName(d.service):'',phone:fmtPhone(d.phone),
+    date:d.date?fmtDate(parseISO(d.date),lang):'',time:d.time!=null?fmtTime(d.time):'',
+    open:fmtTime(openMin()),close:fmtTime(closeMin()),business:cfg.businessName,assistant:cfg.receptionist,days:MAX_DAYS
+  };
+}
+function spokVars(){
+  const v=dispVars(),d=S.data;
+  v.phone=spacePhone(d.phone);
+  v.time=d.time!=null?speakTime(d.time,lang):'';
+  v.open=speakTime(openMin(),lang);v.close=speakTime(closeMin(),lang);
+  return v;
+}
+async function sayMany(items,tk){
+  for(const it of items){
+    if(tk!==turn) return false;
+    if(Array.isArray(it)){
+      const tpl=BOT[lang][it[0]]||it[0];
+      addBubble('bot',fill(tpl,it[1]||dispVars()));
+      await speak(fill(tpl,it[2]||spokVars()),tk);
+    }else if(it.text!=null){
+      addBubble('bot',it.text);await speak(it.spoken!=null?it.spoken:it.text,tk);
+    }else if(it.card==='summary') addSummaryCard();
+    else if(it.card==='confirmed') addConfirmedCard(it.appt);
+  }
+  if(tk===turn) maybeAutoListen();
+  return tk===turn;
+}
+
+function promptFor(step){
+  switch(step){
+    case 'name': return [['askName']];
+    case 'service': return [['askService']];
+    case 'phone': return [['askPhone']];
+    case 'date': return [['askDate']];
+    case 'time': return [['askTime']];
+    case 'confirm': return [{card:'summary'},['confirmAsk']];
+  }
+  return [];
+}
+async function goStep(step,tk,pre){
+  S.step=step;
+  if(step==='confirm') S.editing=false;
+  updateProgress();renderChips();
+  return sayMany((pre||[]).concat(promptFor(step)),tk);
+}
+function afterField(tk,just){
+  if(S.editing) return goStep('confirm',tk);
+  return goStep(ORDER[ORDER.indexOf(just)+1],tk);
+}
+
+function getSlots(dateISO){
+  const o=openMin(),c=closeMin(),slots=[];
+  const booked=new Set(appts.filter(a=>a.status!=='cancelled'&&a.date===dateISO).map(a=>toMin(a.time)));
+  const now=new Date(),isToday=dateISO===isoDate(now),nowMin=now.getHours()*60+now.getMinutes();
+  for(let t=o;t+30<=c;t+=30) slots.push({min:t,label:fmtTime(t),free:!booked.has(t)&&!(isToday&&t<=nowMin+15)});
+  return slots;
+}
+function resolveTime(text,dateISO){
+  const slots=getSlots(dateISO),o=openMin(),c=closeMin();
+  const alts=req=>slots.filter(s=>s.free).sort((a,b)=>Math.abs(a.min-req)-Math.abs(b.min-req)).slice(0,3).sort((a,b)=>a.min-b.min);
+  const min=parseTime(text,o,c);
+  if(min==null){
+    const part=dayPart(text);
+    if(part){
+      const ok=slots.filter(s=>s.free&&(part==='any'||(part==='morning'&&s.min<720)||(part==='afternoon'&&s.min>=720&&s.min<1020)||(part==='evening'&&s.min>=1020)));
+      if(ok.length) return {slot:ok[0],part:part};
+      return {error:'unavailable',req:part==='morning'?o:part==='evening'?c-30:720,alts:alts(part==='morning'?o:part==='evening'?c-30:720)};
+    }
+    return {error:'retry'};
+  }
+  const exact=slots.find(s=>s.min===min);
+  if(exact) return exact.free?{slot:exact}:{error:'unavailable',req:min,alts:alts(min)};
+  if(min>=o-15&&min<=c-15){
+    const near=slots.slice().sort((a,b)=>Math.abs(a.min-min)-Math.abs(b.min-min)||a.min-b.min)[0];
+    if(near&&near.free) return {slot:near,snapped:true};
+  }
+  return {error:'unavailable',req:min,alts:alts(min)};
+}
+
+async function hName(text,tk){
+  const name=extractName(text);
+  if(!name) return sayMany([['nameRetry']],tk);
+  S.data.name=name;return afterField(tk,'name');
+}
+async function hService(text,tk){
+  if(RE_LIST.test(norm(text))&&!matchService(text,services)){
+    const list=services.map(s=>svcName(s)).join(', ');
+    return sayMany([['serviceList',Object.assign(dispVars(),{list:list}),Object.assign(spokVars(),{list:list})]],tk);
+  }
+  let sv=null;
+  if(RE_UNSURE.test(norm(text))) sv=services[0];
+  else sv=matchService(text,services);
+  if(!sv){
+    const t=String(text).trim();
+    if(t.length>=3&&t.split(/\s+/).length<=6&&!/\d{3,}/.test(t)) sv={en:t,hi:t};
+  }
+  if(!sv) return sayMany([['serviceRetry']],tk);
+  S.data.service={en:sv.en,hi:sv.hi};return afterField(tk,'service');
+}
+async function hPhone(text,tk){
+  const p=parsePhone(text);
+  if(!p) return sayMany([['phoneRetry']],tk);
+  S.data.phone=p;return afterField(tk,'phone');
+}
+async function hDate(text,tk,opts){
+  const today=new Date();
+  const d=(opts&&opts.date)||parseDate(text,today);
+  if(!d) return sayMany([['dateRetry']],tk);
+  const T0=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  const max=new Date(T0);max.setDate(max.getDate()+MAX_DAYS);
+  if(d<T0) return sayMany([['datePast']],tk);
+  if(d>max) return sayMany([['dateFar']],tk);
+  if(cfg.closedSunday&&d.getDay()===0) return sayMany([['dateClosed']],tk);
+  const iso=isoDate(d);
+  if(!getSlots(iso).some(s=>s.free)){
+    const v=Object.assign(dispVars(),{date:fmtDate(d,lang)});
+    return sayMany([['dateFull',v,v]],tk);
+  }
+  S.data.date=iso;
+  if(S.editing&&S.data.time!=null){
+    const ok=getSlots(iso).find(s=>s.min===S.data.time&&s.free);
+    if(ok) return goStep('confirm',tk);
+    S.data.time=null;
+  }
+  return goStep('time',tk);
+}
+async function hTime(text,tk){
+  const res=resolveTime(text,S.data.date);
+  if(res.error==='retry') return sayMany([['timeRetry']],tk);
+  if(res.error==='unavailable'){
+    const al=res.alts||[];
+    renderChips();
+    if(!al.length){
+      const dv0=Object.assign(dispVars(),{date:fmtDate(parseISO(S.data.date),lang)});
+      S.data.date=null;
+      return goStep('date',tk,[['dateFull',dv0,dv0]]);
+    }
+    const dv=Object.assign(dispVars(),{time:fmtTime(res.req),alts:al.map(s=>s.label).join(', ')});
+    const sv=Object.assign(spokVars(),{time:speakTime(res.req,lang),alts:al.map(s=>speakTime(s.min,lang)).join(', ')});
+    return sayMany([['timeUnavailable',dv,sv]],tk);
+  }
+  S.data.time=res.slot.min;
+  const pre=[];
+  if(res.snapped) pre.push(['timeSnap',dispVars(),spokVars()]);
+  if(res.part){
+    const pn=BOT[lang]['part_'+res.part];
+    pre.push(['timeDayPart',Object.assign(dispVars(),{part:pn}),Object.assign(spokVars(),{part:pn})]);
+  }
+  return goStep('confirm',tk,pre);
+}
+async function hConfirm(text,tk){
+  const ch=changeTarget(text);
+  if(ch){
+    S.editing=true;
+    if(ch.both) S.data.time=null;
+    return goStep(ch.first,tk);
+  }
+  const yn=yesNo(text);
+  if(yn==='yes') return finalize(tk);
+  if(yn==='no') return sayMany([['confirmWhat']],tk);
+  return sayMany([['confirmHelp']],tk);
+}
+function genRef(){
+  const ini=(cfg.businessName.match(/[A-Za-z]/g)||[]).length?cfg.businessName.split(/\s+/).map(w=>(w.match(/[A-Za-z]/)||[''])[0]).join('').toUpperCase().slice(0,3):'APT';
+  let ref;do{ref=(ini||'APT')+'-'+(1000+Math.floor(Math.random()*9000));}while(appts.some(a=>a.ref===ref));
+  return ref;
+}
+async function finalize(tk){
+  const slot=getSlots(S.data.date).find(s=>s.min===S.data.time);
+  if(!slot||!slot.free){S.data.time=null;S.editing=true;return goStep('time',tk,[['slotTaken']]);}
+  const d=S.data;
+  const a={id:'a'+Date.now()+Math.floor(Math.random()*1000),ref:genRef(),name:d.name,serviceEn:d.service.en,serviceHi:d.service.hi,phone:d.phone,date:d.date,time:fromMin(d.time),lang:lang,status:'confirmed',createdAt:new Date().toISOString()};
+  appts.push(a);saveAppts();
+  S.step='done';S.last=a;updateProgress();renderChips();
+  return sayMany([{card:'confirmed',appt:a},['done']],tk);
+}
+async function hDone(text,tk){
+  const n=norm(text);
+  if(yesNo(text)==='yes'||RE_ANOTHER.test(n)) return startAnother(tk);
+  return sayMany([['doneFollow']],tk);
+}
+async function startAnother(tk){
+  S.data={};S.editing=false;
+  addDivider(T('new_booking'));
+  return goStep('name',tk,[['newBooking']]);
+}
+
+async function onUserText(raw,opts){
+  const text=String(raw||'').trim();
+  if(!text||!S.started) return;
+  stopListening(true);
+  const tk=newTurn();
+  if(!(opts&&opts.via==='voice')) noSpeechStreak=0;
+  showInterim('');
+  addBubble('user',text);
+  input.value='';
+  const n=norm(text);
+  if(RE_REPEAT.test(n)&&S.step!=='done') return sayMany(promptFor(S.step).filter(x=>!x.card),tk);
+  if(RE_RESTART.test(n)) return restartFlow(tk);
+  switch(S.step){
+    case 'name': return hName(text,tk);
+    case 'service': return hService(text,tk);
+    case 'phone': return hPhone(text,tk);
+    case 'date': return hDate(text,tk,opts);
+    case 'time': return hTime(text,tk);
+    case 'confirm': return hConfirm(text,tk);
+    case 'done': return hDone(text,tk);
+  }
+}
+
+function welcomeText(){
+  return fill(lang==='hi'?(cfg.welcomeHi||DEFAULTS.welcomeHi):(cfg.welcomeEn||DEFAULTS.welcomeEn),{business:cfg.businessName,assistant:cfg.receptionist});
+}
+async function beginFlow(tk,intro){
+  S.step='name';S.data={};S.editing=false;S.last=null;
+  updateProgress();renderChips();
+  const items=[];
+  if(intro) items.push({text:intro});
+  items.push(['askName']);
+  return sayMany(items,tk);
+}
+function startSession(voice){
+  S.started=true;S.voiceOn=!!voice&&hasTTS;
+  hero.hidden=true;transcript.innerHTML='';interimEl=null;
+  updateMuteBtn();refreshOrb();
+  const tk=newTurn();
+  return beginFlow(tk,welcomeText());
+}
+function doRestart(){
+  const tk=newTurn();
+  return restartFlow(tk);
+}
+async function restartFlow(tk){
+  transcript.innerHTML='';interimEl=null;
+  return beginFlow(tk,BOT[lang].restartMsg);
+}
+
+/* progress + chips */
+function updateProgress(){
+  const segs=$$('#progress .segs i'),idx=S.step==='done'?6:ORDER.indexOf(S.step);
+  segs.forEach((s,i)=>{s.className=S.step==='done'||i<idx?'on':(i===idx?'cur':'');});
+  $('#plabel').textContent=S.step==='done'?T('step_done'):T('step_of',{n:idx+1,label:T('step_'+S.step)});
+}
+function mkChip(it){
+  let c;
+  if(it.href){c=el('a','chip');c.href=it.href;}
+  else{c=el('button','chip'+(it.primary?' primary':''));c.type='button';if(it.disabled) c.disabled=true;else c.addEventListener('click',it.onClick);}
+  if(it.icon) c.appendChild(icon(it.icon));
+  c.appendChild(el('span',null,it.label));
+  return c;
+}
+function renderChips(){
+  chipsEl.innerHTML='';chipsEl.classList.remove('grid');
+  if(!S.started){chipsEl.hidden=true;return;}
+  let items=[];
+  const say=t=>()=>onUserText(t);
+  switch(S.step){
+    case 'service': items=services.map(sv=>({label:svcName(sv),onClick:say(svcName(sv))}));break;
+    case 'date':
+      items=[T('chip_today'),T('chip_tomorrow'),T('chip_dayafter')].map(t=>({label:t,onClick:say(t)}));
+      items.push({type:'date'});break;
+    case 'time':
+      chipsEl.classList.add('grid');
+      items=getSlots(S.data.date).map(s=>({label:s.label,disabled:!s.free,onClick:say(s.label)}));break;
+    case 'confirm':
+      items=[{label:T('chip_yes'),primary:true,onClick:say(T('chip_yes'))}].concat(['name','service','phone','date','time'].map(k=>({label:T('chg_'+k),onClick:say(T('chg_'+k))})));break;
+    case 'done':
+      items=[{label:T('chip_another'),primary:true,icon:'plus',onClick:()=>{const tk=newTurn();startAnother(tk);}},
+             {label:T('chip_view'),icon:'calendar',onClick:()=>{location.hash='#appts';}}];
+      if(hasContact()) items.push({label:T('chip_call'),icon:'phone',href:telHref()});
+      break;
+  }
+  items.forEach(it=>{
+    if(it.type==='date'){
+      const wrap=el('label','chip datechip');wrap.appendChild(icon('calendar'));
+      const inp=el('input');inp.type='date';inp.setAttribute('aria-label',T('pick_date'));
+      const t0=new Date(),mx=new Date();mx.setDate(mx.getDate()+MAX_DAYS);
+      inp.min=isoDate(t0);inp.max=isoDate(mx);
+      inp.addEventListener('change',()=>{if(!inp.value) return;const d=parseISO(inp.value);inp.value='';onUserText(fmtDate(d,lang,true),{date:d});});
+      wrap.appendChild(inp);chipsEl.appendChild(wrap);
+    }else chipsEl.appendChild(mkChip(it));
+  });
+  chipsEl.hidden=!chipsEl.children.length;
+}
+
+/* orb / status */
+function refreshOrb(){
+  [miniOrb,heroOrb].forEach(o=>{o.classList.toggle('speaking',speaking);o.classList.toggle('listening',listening);});
+  btnMic.classList.toggle('listening',listening);
+  setIcon(btnMic,listening?'stop':'mic');
+  btnMic.setAttribute('aria-label',T(listening?'aria_stop':'aria_mic'));
+  const st=$('#agentStatus');
+  st.textContent=listening?T('st_listen'):speaking?T('st_speak'):(S.started&&!S.voiceOn?T('st_muted'):T('st_ready'));
+}
+function updateMuteBtn(){
+  setIcon(btnMute,S.voiceOn?'volume':'volumeoff');
+  btnMute.setAttribute('aria-label',T(S.voiceOn?'aria_mute':'aria_unmute'));
+}
+
+/* ================= appointments view ================= */
+let filter='up';
+const apptDate=a=>{const d=parseISO(a.date),m=toMin(a.time);d.setHours(Math.floor(m/60),m%60,0,0);return d;};
+const isUpcoming=(a,now)=>a.status!=='cancelled'&&apptDate(a)>=now;
+function renderAppts(){
+  const list=$('#apptList');list.innerHTML='';
+  const now=new Date();
+  let items=appts.slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  if(filter==='up') items=items.filter(a=>isUpcoming(a,now));
+  const n=items.length;
+  $('#apptCount').textContent=T(n===1?'count_one':'count_many',{n:n});
+  $$('#filterSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===filter)));
+  if(!items.length){
+    const e=el('div','empty');
+    if(!appts.length){
+      e.appendChild(el('h3',null,T('empty_title')));e.appendChild(el('p',null,T('empty_body')));
+      const b1=el('button','btn primary',T('btn_goTalk'));b1.type='button';b1.onclick=()=>{location.hash='#talk';};
+      const b2=el('button','btn',T('btn_sample'));b2.type='button';b2.onclick=addSamples;
+      e.appendChild(b1);e.appendChild(b2);
+    }else{
+      e.appendChild(el('h3',null,T('empty_up_title')));e.appendChild(el('p',null,T('empty_up_body')));
+      const b=el('button','btn primary',T('btn_showall'));b.type='button';b.onclick=()=>{filter='all';renderAppts();};e.appendChild(b);
+    }
+    list.appendChild(e);return;
+  }
+  items.forEach(a=>list.appendChild(apptCard(a,now)));
+}
+function apptCard(a,now){
+  const d=parseISO(a.date),up=isUpcoming(a,now),cancelled=a.status==='cancelled';
+  const c=el('article','appt'+(cancelled?' cancelled':''));
+  const tile=el('div','date-tile');tile.appendChild(el('b',null,String(d.getDate())));tile.appendChild(el('span',null,monthShort(d)));
+  const body=el('div','appt-body');
+  const top=el('div','appt-top');top.appendChild(el('span','appt-name',a.name));
+  if(cancelled) top.appendChild(el('span','tag red',T('tag_cancelled')));
+  else if(!up) top.appendChild(el('span','tag',T('tag_past')));
+  body.appendChild(top);
+  body.appendChild(el('div',null,lang==='hi'?a.serviceHi:a.serviceEn));
+  body.appendChild(el('div','muted',fmtDate(d,lang)+', '+fmtTime(toMin(a.time))));
+  const ph=el('a',null,fmtPhone(a.phone));ph.href='tel:'+a.phone;const row=el('div');row.appendChild(ph);row.appendChild(el('span','muted','  '+a.ref));body.appendChild(row);
+  const act=el('div','appt-actions');
+  if(up){
+    const bc=el('button','btn sm');bc.type='button';bc.appendChild(icon('calendar'));bc.appendChild(el('span',null,T('btn_cal')));bc.onclick=()=>downloadICS(a);act.appendChild(bc);
+    const bx=el('button','btn sm danger',T('btn_cancel'));bx.type='button';bx.onclick=()=>cancelAppt(a);act.appendChild(bx);
+  }else{
+    const bd=el('button','btn sm danger');bd.type='button';bd.appendChild(icon('trash'));bd.appendChild(el('span',null,T('btn_delete')));bd.onclick=()=>deleteAppt(a);act.appendChild(bd);
+  }
+  body.appendChild(act);c.appendChild(tile);c.appendChild(body);return c;
+}
+async function cancelAppt(a){
+  const ok=await confirmDialog({title:T('m_cancel_title'),body:T('m_cancel_body',{name:a.name,date:fmtDate(parseISO(a.date),lang),time:fmtTime(toMin(a.time))}),ok:T('btn_cancel_appt'),danger:true});
+  if(!ok) return;
+  a.status='cancelled';saveAppts();renderAppts();toast(T('t_cancelled'));
+}
+function deleteAppt(a){appts=appts.filter(x=>x.id!==a.id);saveAppts();renderAppts();toast(T('t_deleted'));}
+async function clearAppts(){
+  if(!appts.length) return;
+  const ok=await confirmDialog({title:T('m_clear_title'),body:T('m_clear_body'),ok:T('btn_delete_all'),danger:true});
+  if(!ok) return;
+  appts=[];saveAppts();renderAppts();toast(T('t_cleared'));
+}
+function addSamples(){
+  const demo=[['Aarav Mehta',0,'9876501234','10:30',1],['Priya Nair',2,'9812345678','12:00',2],['Imran Khan',4,'9898989898','16:30',3]];
+  const base=new Date();
+  demo.forEach(x=>{
+    const sv=services[x[1]%services.length];
+    const d=new Date(base.getFullYear(),base.getMonth(),base.getDate()+x[4]);
+    if(cfg.closedSunday&&d.getDay()===0) d.setDate(d.getDate()+1);
+    const iso=isoDate(d);let t=toMin(x[3]);
+    while(appts.some(a=>a.status!=='cancelled'&&a.date===iso&&toMin(a.time)===t)) t+=30;
+    appts.push({id:'s'+Date.now()+x[1],ref:genRef(),name:x[0],serviceEn:sv.en,serviceHi:sv.hi,phone:x[2],date:iso,time:fromMin(t),lang:'en',status:'confirmed',createdAt:new Date().toISOString()});
+  });
+  saveAppts();renderAppts();toast(T('t_sample'));
+}
+function download(name,mime,content){
+  const blob=new Blob([content],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(url);a.remove();},1500);
+}
+function downloadICS(a){
+  const ds=a.date.replace(/-/g,''),st=ds+'T'+a.time.replace(':','')+'00',en=ds+'T'+fromMin(Math.min(1439,toMin(a.time)+30)).replace(':','')+'00';
+  const e=s=>String(s).replace(/[\\;,]/g,'\\$&').replace(/\n/g,'\\n');
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AI Voice Receptionist//EN','BEGIN:VEVENT','UID:'+a.id+'@receptionist.local','DTSTAMP:'+stamp,'DTSTART:'+st,'DTEND:'+en,
+    'SUMMARY:'+e(a.serviceEn+' at '+cfg.businessName),'LOCATION:'+e(cfg.businessName),'DESCRIPTION:'+e('Booked for '+a.name+'. Reference '+a.ref+'. Contact '+cfg.contact),'END:VEVENT','END:VCALENDAR'];
+  download('appointment-'+a.ref+'.ics','text/calendar',lines.join('\r\n'));toast(T('t_cal'));
+}
+function exportCSV(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const rows=[['Reference','Name','Mobile','Service','Date','Time','Status','Created']];
+  appts.slice().sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).forEach(a=>rows.push([a.ref,a.name,a.phone,a.serviceEn,a.date,a.time,a.status,a.createdAt]));
+  download('appointments.csv','text/csv;charset=utf-8','\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n'));toast(T('t_csv'));
+}
+
+/* ================= settings view ================= */
+function voiceOptions(sel,want,current){
+  sel.innerHTML='';
+  const auto=el('option',null,T('v_auto'));auto.value='';sel.appendChild(auto);
+  const list=voices.filter(v=>(v.lang||'').toLowerCase().replace('_','-').indexOf(want)===0);
+  list.forEach(v=>{const o=el('option',null,v.name+' ('+v.lang+')');o.value=v.voiceURI;sel.appendChild(o);});
+  if(!list.length){auto.textContent=T('v_none');}
+  sel.value=list.some(v=>v.voiceURI===current)?current:'';
+}
+function populateVoiceSelects(){
+  const en=$('#s_voice_en'),hi=$('#s_voice_hi');if(!en||!hi) return;
+  voiceOptions(en,'en',en.value||cfg.voiceEn);voiceOptions(hi,'hi',hi.value||cfg.voiceHi);
+}
+function fillSettingsForm(){
+  $('#s_business').value=cfg.businessName;$('#s_type').value=cfg.businessType;$('#s_contact').value=cfg.contact;
+  $('#s_assistant').value=cfg.receptionist;$('#s_wel_en').value=cfg.welcomeEn;$('#s_wel_hi').value=cfg.welcomeHi;
+  $('#s_open').value=cfg.openTime;$('#s_close').value=cfg.closeTime;$('#s_sunday').checked=!!cfg.closedSunday;
+  $('#s_services').value=cfg.servicesText;$('#s_rate').value=cfg.rate;$('#s_rate_out').textContent=(+cfg.rate).toFixed(2)+'x';
+  $('#s_auto').checked=!!cfg.autoListen;
+  $('#s_voice_en').value=cfg.voiceEn;$('#s_voice_hi').value=cfg.voiceHi;populateVoiceSelects();
+  $$('.field.bad').forEach(f=>{f.classList.remove('bad');const e=f.querySelector('.err');if(e) e.remove();});
+  const w=$('#storeWarn');w.hidden=store.ok;w.textContent=T('warn_storage');
+}
+function fieldErr(id,msg){
+  const f=$('#'+id).closest('.field');f.classList.add('bad');
+  const e=el('div','err',msg);e.setAttribute('role','alert');f.appendChild(e);
+  f.scrollIntoView({block:'center',behavior:'smooth'});$('#'+id).focus();
+}
+function saveSettings(){
+  $$('.field.bad').forEach(f=>{f.classList.remove('bad');const e=f.querySelector('.err');if(e) e.remove();});
+  const name=$('#s_business').value.trim();
+  if(!name) return fieldErr('s_business',T('err_name'));
+  const contact=$('#s_contact').value.trim();
+  if(contact.replace(/\D/g,'').length<7) return fieldErr('s_contact',T('err_contact'));
+  const open=$('#s_open').value||'10:00',close=$('#s_close').value||'19:00';
+  if(toMin(close)-toMin(open)<30) return fieldErr('s_close',T('err_hours'));
+  const sText=$('#s_services').value;
+  if(!parseServices(sText).length) return fieldErr('s_services',T('err_services'));
+  cfg=Object.assign({},cfg,{
+    businessName:name,businessType:$('#s_type').value.trim(),contact:contact,
+    receptionist:$('#s_assistant').value.trim()||DEFAULTS.receptionist,
+    welcomeEn:$('#s_wel_en').value.trim()||DEFAULTS.welcomeEn,welcomeHi:$('#s_wel_hi').value.trim()||DEFAULTS.welcomeHi,
+    openTime:open,closeTime:close,closedSunday:$('#s_sunday').checked,servicesText:sText,
+    rate:+$('#s_rate').value||1,voiceEn:$('#s_voice_en').value,voiceHi:$('#s_voice_hi').value,autoListen:$('#s_auto').checked
+  });
+  services=parseServices(cfg.servicesText);
+  store.set(KEY_S,cfg);applyBranding();applyLang();fillSettingsForm();toast(T('saved'));
+}
+async function resetSettings(){
+  const ok=await confirmDialog({title:T('m_reset_title'),body:T('m_reset_body'),ok:T('btn_resetgo'),danger:true});
+  if(!ok) return;
+  cfg=Object.assign({},DEFAULTS,{lang:lang});services=parseServices(cfg.servicesText);
+  store.set(KEY_S,cfg);applyBranding();applyLang();fillSettingsForm();toast(T('t_reset'));
+}
+function testVoice(l){
+  if(!hasTTS) return;
+  const savedOn=S.voiceOn;S.voiceOn=true;
+  // test with the values currently shown in the form, without saving them
+  const prev={voiceEn:cfg.voiceEn,voiceHi:cfg.voiceHi,rate:cfg.rate};
+  cfg.voiceEn=$('#s_voice_en').value;cfg.voiceHi=$('#s_voice_hi').value;cfg.rate=+$('#s_rate').value||1;
+  const line=fill((UI[l]||UI.en).test_line,{business:$('#s_business').value.trim()||cfg.businessName,assistant:$('#s_assistant').value.trim()||cfg.receptionist});
+  cancelSpeech();
+  speak(line,-999,l).then(()=>{Object.assign(cfg,prev);S.voiceOn=savedOn;});
+}
+
+/* ================= branding, language, routing ================= */
+function applyBranding(){
+  $('#brandName').textContent=cfg.businessName;$('#brandType').textContent=cfg.businessType;
+  $('#mono').textContent=(cfg.businessName.trim()[0]||'A').toUpperCase();
+  $('#agentName').textContent=cfg.receptionist;
+  document.title=cfg.businessName+' - AI Voice Receptionist';
+}
+function applyLang(){
+  document.documentElement.lang=lang;
+  $('#langEn').setAttribute('aria-pressed',String(lang==='en'));$('#langHi').setAttribute('aria-pressed',String(lang==='hi'));
+  $$('[data-i18n]').forEach(n=>{n.textContent=T(n.dataset.i18n);});
+  $$('[data-i18n-ph]').forEach(n=>{n.placeholder=T(n.dataset.i18nPh);});
+  $$('[data-i18n-aria]').forEach(n=>{n.setAttribute('aria-label',T(n.dataset.i18nAria));});
+  const notes=[];
+  if(!SR) notes.push(T('note_no_sr'));
+  if(!hasTTS) notes.push(T('note_no_tts'));
+  if(SR&&window.isSecureContext===false) notes.push(T('note_secure'));
+  const hn=$('#heroNote');hn.hidden=!notes.length;hn.textContent=notes.join(' ');
+  $('#s_rate_out').textContent=(+$('#s_rate').value||1).toFixed(2)+'x';
+  updateProgress();updateMuteBtn();refreshOrb();renderChips();populateVoiceSelects();
+  if(S.view==='appts') renderAppts();
+  $('#storeWarn').textContent=T('warn_storage');
+}
+function setLang(l){
+  if(l===lang) return;
+  lang=l;cfg.lang=l;store.set(KEY_S,cfg);applyLang();
+  if(S.started&&S.step!=='done'){
+    const tk=newTurn();
+    sayMany([['langSwitched']].concat(promptFor(S.step).filter(x=>!x.card)),tk);
+  }else if(S.started){const tk=newTurn();sayMany([['langSwitched']],tk);}
+}
+function show(v){
+  if(S.view==='talk'&&v!=='talk'){silentTurn=turn;cancelSpeech();stopListening(true);}
+  S.view=v;
+  $$('.view').forEach(x=>x.classList.toggle('active',x.id==='view-'+v));
+  $$('#tabs button').forEach(b=>{if(b.dataset.v===v) b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  if(v==='appts') renderAppts();
+  if(v==='settings') fillSettingsForm();
+  if(v==='talk'&&S.started) setTimeout(scrollDown,0);
+}
+function route(){const h=(location.hash||'#talk').slice(1);show(['talk','appts','settings'].indexOf(h)!==-1?h:'talk');}
+
+/* ================= wire up ================= */
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b) location.hash='#'+b.dataset.v;});
+window.addEventListener('hashchange',route);
+$('#langEn').onclick=()=>setLang('en');
+$('#langHi').onclick=()=>setLang('hi');
+$('#btnStartVoice').onclick=()=>startSession(true);
+$('#btnStartText').onclick=()=>startSession(false);
+btnMic.onclick=onMic;
+btnMute.onclick=()=>{
+  S.voiceOn=!S.voiceOn;updateMuteBtn();
+  if(!S.voiceOn){silentTurn=turn;cancelSpeech();stopListening(true);}
+  refreshOrb();toast(T(S.voiceOn?'t_voice_on':'t_voice_off'));
+};
+$('#btnRestart').onclick=async()=>{
+  if(S.step!=='name'||Object.keys(S.data).length){
+    const ok=await confirmDialog({title:T('m_restart_title'),body:T('m_restart_body'),ok:T('btn_startover'),danger:true});
+    if(!ok) return;
+  }
+  doRestart();
+};
+$('#composer').addEventListener('submit',e=>{e.preventDefault();onUserText(input.value);});
+input.addEventListener('focus',()=>{stopListening(true);document.body.classList.add('kb');});
+input.addEventListener('blur',()=>setTimeout(()=>document.body.classList.remove('kb'),120));
+$$('#filterSeg button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;renderAppts();});
+$('#btnExport').onclick=()=>{if(!appts.length){toast(T('empty_title'));return;}exportCSV();};
+$('#btnClear').onclick=clearAppts;
+$('#btnSave').onclick=saveSettings;
+$('#btnReset').onclick=resetSettings;
+$('#testEn').onclick=()=>testVoice('en');
+$('#testHi').onclick=()=>testVoice('hi');
+$('#s_rate').addEventListener('input',e=>{$('#s_rate_out').textContent=(+e.target.value).toFixed(2)+'x';});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){silentTurn=turn;cancelSpeech();stopListening(true);}});
+window.addEventListener('pagehide',()=>{try{synth&&synth.cancel();}catch(e){}});
+
+applyBranding();applyLang();route();
+})();
+</script>
+</body>
+</html>
